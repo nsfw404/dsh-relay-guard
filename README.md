@@ -1,198 +1,171 @@
-# Relay guard
+# dsh-relay-guard
 
-A DSH bundle for relay (OpenAI-compatible) providers that disconnect, throttle,
-or report their own concurrency limits differently.
+`dsh-relay-guard` 是 DeepSeek Harness（DSH）的中转站管理插件，提供供应商并发控制、失败恢复、按步压缩、子智能体排队和模型聚合。
 
-## 给群友的安装步骤（中文）
+[English](README.en.md)
 
-需要 DSH `0.3.0-rc.2` 或更高的 0.3.x。压缩包已经包含运行所需的全部文件，不需要编译、不需要执行脚本、不需要 npm 发布。
+> 当前版本：`0.3.0` · 需要 DSH `0.3.x`（`engines.dsh` 为 `^0.3.0-rc.2`）
 
-1. 打开 DSH 的 **插件 → 添加插件**。
-2. 直接选择发布包里的 `dsh-relay-guard-0.3.0.tgz`；或者选择解压出来的 `relay-guard` 文件夹（里面直接有 `package.json`）。
-3. 确认插件已启用，打开 **设置 → 中转站守护**，给需要限制的供应商填并发上限和按步压缩阈值；**设置 → 模型** 里每张中转站卡片底部也有新的“中转站守护”小块，可以直接填写这两项。
-4. 聚合哪些中转站、哪些模型，由你在 **设置 → 中转站守护 → 模型聚合** 里自己勾选；默认全部参与，取消勾选即可排除。
-5. 对话里可用 `/relayguard 100` 给当前会话单独设置压缩步数，`/relayguard status` 查看，`/relayguard off` 关闭。
+## 功能概览
 
-如果是从文件夹安装，请保留该文件夹路径，不要移动或删除。插件不会修改供应商配置，限额保存在自己的 profile 配置里。
+### 供应商并发门禁
 
-## What it does
+- 为每个 provider route 设置 LLM 流请求上限。
+- 请求会在进入适配器前等待空闲位置，因此中转站不会收到超过配置上限的并发请求。
+- 同一上限也用于 dsh-relay-guard 子智能体池的窗口数；模型请求计数和子智能体窗口计数彼此独立，不会合并成一个共享预算。
+- `0` 或留空表示不限，单个 provider 的上限最高为 `64`。
+- 修改设置后立即生效，无需重启。
 
-### 1. Hard per-provider concurrency limits
+### 重试与失败回合继续
 
-- The `llm/stream` waterfall is wrapped with one slot per provider route.
-  Requests that cannot get a slot wait **before** reaching the adapter, so a
-  relay never sees more concurrent requests than its configured limit.
-- The same limit also caps how many relay-pool subagent windows may run on that
-  provider at once.
-- Edit limits in **Settings → Relay guard**, or in the redesigned “Relay guard”
-  block injected at the bottom of every relay provider card on the **Models**
-  page (it reads the live model catalog through `remote.models.catalog()`).
-  Blank means unlimited. Changes apply immediately; no restart.
-- Limits are stored in this plugin's own config (`limitsJson`), not in the
-  provider profiles, so they survive provider edits and never conflict with the
-  `dsh-llm-pi-ai` schema.
+- DSH 已有的请求恢复策略会先运行；只有下游策略没有接手重试时，dsh-relay-guard 才会接管。
+- 接管重试默认只匹配瞬时错误码，例如限流、服务端错误、超时、传输中断、流提前关闭、空响应、畸形响应、`HTTP_429` 和 `HTTP_5xx`。
+- 默认等待随机 `50–80` 秒后重试。可以修改等待区间和最大尝试次数；最大尝试次数为 `0` 时不设上限。
+- `retryAllCodes` 可以绕过白名单，适合错误码不规范的中转站；取消操作和中止操作始终不会被自动重试。
+- 仍以错误结束的回合可以使用 DSH 原生的 Continue 流程继续。插件发送的是与原生按钮相同的空 `retry` 消息，不会额外插入“继续”之类的自然语言。
+- 自动继续次数按会话内存状态累计，默认最多 `6` 次，成功回合结束后重置；最终是否继续仍受 DSH 自身的会话状态和 Continue 资格限制。错误码白名单只过滤接管重试，不过滤自动继续；如需禁止永久错误后的自动继续，请关闭 `continueEnabled`。
 
-### 2. Retry and continue after DSH gives up
+重试和继续都会产生额外的模型请求，也可能增加费用。
 
-- The shipped `@deepseek-ai/dsh-llm-retry` runs first. Relay guard always calls
-  the rest of the `agent/request-error` chain first and returns its decision
-  when it retries.
-- Only when no other policy retries does relay guard take over. It waits a
-  random **50–80 s** (configurable) and retries the failed step.
-- The takeover is filtered by a **transient-code whitelist**:
-  `EMPTY_RESPONSE`, `INVALID_TOOL_ARGUMENTS`, `RATE_LIMIT`, `SERVER`, `TIMEOUT`,
-  `TRANSPORT`, `STREAM_CLOSED`, `MALFORMED_RESPONSE`, `PI_AI_ERROR`, `UNKNOWN`,
-  `HTTP_429`, and any `HTTP_5xx`. Permanent codes such as auth failures, quota,
-  invalid request, and context overflow stay terminal. `retryAllCodes` restores
-  the old retry-everything behavior for relays that report unusual codes.
-- A turn that still ends in `error` — which is what a hard relay disconnect
-  usually leaves behind — is continued through DSH's own Continue action after
-  the same kind of gap, up to six times per failed turn by default. The plugin
-  admits the same empty `retry` user message the composer's "Continue" button
-  sends, so the chat shows the native continuation row and no prose is invented.
-- Both paths work for every live Agent, including subagent sessions, because
-  they are ordinary Agents in this process.
-- Set retries/continuations to `0` for unlimited, or turn each path off in
-  Settings. A user cancellation always wins.
+### 供应商感知的子智能体池
 
-### 3. Provider-aware subagent pool
+插件提供以下工具，用于读取真实供应商目录和排队启动子智能体：
 
-The default subagent manager enforces one tree-wide `maxActiveSubagents` value
-and its model picker may not resolve routes across several relays. Relay guard
-adds its own tools on top of `ctx.subagents`:
+| 工具 | 用途 |
+| --- | --- |
+| `relay_guard_models` | 列出适配器实际提供的供应商、模型、并发/按步限制和实时占用。默认使用 5 分钟缓存，传 `refresh: true` 强制刷新。 |
+| `relay_guard_status` | 查看每个供应商的请求和子智能体占用、等待队列以及当前恢复策略。 |
+| `relay_guard_run` | 把自包含任务加入队列。目标供应商有空闲子智能体窗口且 Host 子智能体树未达到上限时才启动；省略 `provider` 时，可以在提供同一模型的多个中转站之间分配任务。调用立即返回，完成通知由子智能体返回。 |
+| `relay_guard_task` | 列出排队/运行中的任务，或按任务 id 取消任务。 |
+| `relay_guard_steps` | 查看或设置当前会话的按步压缩覆盖值。 |
 
-| Tool | Purpose |
-|---|---|
-| `relay_guard_models` | List every provider from the real LLM adapters and the models each one advertises (works even when the default picker cannot resolve a model). Pass `refresh: true` to bypass the 5-minute cache. |
-| `relay_guard_status` | Per-provider limit, in-flight requests, waiting requests, active children, queued tasks, and the current retry/continue policy. |
-| `relay_guard_run` | Queue self-contained subagent tasks. A task starts only when its provider has a free child slot and the calling tree has capacity. Omit `provider` to spread a model across every relay that offers it — stacking the concurrency of several relays. Returns immediately; completion notices arrive as children finish. |
-| `relay_guard_task` | List queued/running tasks, or cancel one by id. |
+`relay_guard_run` 始终在后台派发，参数中的 `wait` 目前仅为预留字段。队列、运行任务和任务状态保存在内存中，插件重载后不会保留排队任务。
 
-The pool never exceeds the per-provider child limit or the Host's
-`subagent.maxActiveSubagents` capacity. The request gate applies on top of the
-child limit, so a relay is safe even if children make overlapping requests.
+### 按步压缩
 
-### 4. Step compaction per provider
+对于有硬性模型步数预算的中转站，可以按 provider 设置“每 N 步压缩”。插件在下一次模型步骤开始前调用 DSH 原生 `compaction` 服务，并保留最近的回复及其工具结果。
 
-Some relays impose a hard step budget (for example 100 model steps). The
-provider card and the Settings page accept a **compact every N steps** value
-per provider. Completed steps are counted from `step/end`; before the next
-model step, once the threshold is reached, the plugin calls the preset's native
-`compaction` service (`compactRegion`, or `compactNow` when idle) and keeps the
-newest reply plus its tool results. A conversation can override the provider
-value with the `relay_guard_steps` tool (`status`, `set`, `off`); the shipped
-`@local/dsh-step-compact` panel keeps working for per-conversation rules.
-Compaction adds a summary model request and may cost tokens; a short history is
-skipped.
+- 默认开启按步压缩，但 `stepLimitsJson` 默认为 `{}`，因此默认不会为任何供应商设置阈值。
+- `relay_guard_steps` 工具支持 `status`、`set` 和 `off`；聊天命令支持 `/relayguard 100`、`/relayguard status` 和 `/relayguard off`。
+- `off` 会把当前会话的覆盖值设为 `0`，也就是关闭该会话的按步压缩；它不会恢复供应商默认阈值。会话覆盖值保存在内存中，插件重载后清除。
+- 历史过短、压缩服务不可用或已有压缩任务占用时，压缩可能跳过并延后，因此它不能保证永远不触及中转站的硬步数上限。
 
-### 5. Aggregated model provider
+### 模型聚合
 
-With `aggregateEnabled` on, the plugin registers one virtual provider named
-`relay`. It merges same-named models from the relays you select into one model
-id, so a model chosen in the Models page or by a subagent no longer names a
-relay. **You decide what is aggregated:** in **Settings → Relay guard → Model
-aggregation** pick the relays (chips) and the models (searchable chips) that
-take part, or leave the selection unset to include everything. Every request
-picks a selected relay that advertises the model and has free capacity; a
-relay that fails takes a 60-second cooldown, and a request that has not
-emitted content yet rotates to the next selected relay. Per-provider request
-gates still apply to the chosen relay. The aggregate provider advertises the
-minimum context window and the union of reasoning efforts across the selected
-merged routes. Changing the selection clears the aggregate cache, re-registers
-the virtual provider, and refreshes the Models page catalog immediately.
+启用后，插件注册默认名为 `relay` 的虚拟供应商，把选定中转站中 **model id 完全相同** 的模型合并为一个可选模型。
 
-## Configuration
+- 在 **设置 → 中转站守护 → 模型聚合** 中选择参与的中转站和模型。
+- 选择为空字符串时表示全部参与；显式的 JSON `[]` 表示不选择任何条目。
+- 聚合模型的上下文窗口取已知路由中的最小值，推理 effort 取并集。
+- 请求按照实时负载选择候选路由；优先避开最近 `60` 秒内失败的路由，所有路由都在冷却时仍会尝试它们。每次请求最多尝试前四条候选路由；已经输出内容后不会自动切换到另一条路由。
+- 选中的路由仍受 provider 并发门禁约束，必要时会在门禁前等待空闲位置。
 
-Settings writes the user layer of the profile patch. The defaults live in the
-bundle patch row `relay-guard`.
+## 安装
 
-| Field | Default | Meaning |
-|---|---|---|
-| `limitsJson` | `{}` | JSON object `{ providerId: limit }`; `0`/absent = unlimited, max 64 |
-| `defaultLimit` | `0` | Fallback cap for providers not listed in `limitsJson` |
-| `retryEnabled` | `true` | Take over retries after every other policy declined |
-| `retryMinDelayMs` / `retryMaxDelayMs` | `50000` / `80000` | Random gap before a relay-guard retry |
-| `retryMaxAttempts` | `0` | Consecutive relay-guard retries per session; `0` = unlimited |
-| `retryCodesJson` | transient list | Exact failure codes the takeover retries (JSON string array) |
-| `retryAllCodes` | `false` | Ignore the whitelist and retry every failure code |
-| `continueEnabled` | `true` | Continue a turn that ended in `error` |
-| `continueMaxAttempts` | `6` | Continuations per failed turn; `0` = unlimited |
-| `poolProvider` | `spawn` | `ctx.subagents` provider used by the pool tools |
-| `poolDefaultProvider` / `poolDefaultModel` | `''` | Optional route used when a task names none |
-| `stepLimitsJson` | `{}` | JSON object `{ providerId: steps }`; `0`/absent = no step rule, max 100000 |
-| `compactionEnabled` | `true` | Master switch for provider-level step compaction |
-| `aggregateEnabled` | `true` | Register the aggregated `relay` provider |
-| `aggregateProvider` | `relay` | Virtual provider id used for aggregation |
-| `aggregateProvidersJson` | `''` | JSON array of provider ids allowed in the aggregate; empty = all providers |
-| `aggregateModelsJson` | `''` | JSON array of model ids allowed in the aggregate; empty = all models |
+### 从本地目录安装
 
-## Limitations
+1. 克隆本仓库，或通过 GitHub 的 **Code → Download ZIP** 下载并解压源码。
+2. 在 DSH 中打开 **插件 → 添加插件**，选择源码根目录（直接包含 `package.json` 的那一层，通常名为 `dsh-relay-guard` 或 `dsh-relay-guard-main`），不需要构建。
+3. 启用 bundle，然后打开 **设置 → 中转站守护**。
 
-- Retries and continuations are additional billed provider requests.
-- A continuation is a normal model-visible `user/message`; the agent sees it
-  like a short instruction from the user.
-- The request gate applies to every `llm.stream()` call, including title
-  generation and compaction, because those are real provider requests.
-- The pool queue is in-memory. Reloading the plugin drops queued tasks; running
-  children are owned by `ctx.subagents` and are handled by the Host teardown.
-- The provider-card field only appears for provider cards served by the
-  `llm-pi-ai` adapter (registered under the `llm-pi-ai` namespace). The
-  Settings page remains the fallback for other adapters.
-- Step compaction runs at a step boundary and can be skipped when another
-  compaction holds the session; it retries after a few more steps.
-- A per-conversation `relay_guard_steps` override lives in plugin memory. A
-  Host restart or plugin reload clears it and the provider rule applies again;
-  provider rules themselves persist in the profile configuration.
-- The aggregated provider reports the minimum context window across relays, so
-  a model merged from a small-context relay is treated conservatively.
-- Aggregation selection is stored as JSON string arrays in this plugin's config
-  (`aggregateProvidersJson`, `aggregateModelsJson`). An empty string means
-  "everything"; an explicit `[]` means "nothing". The Settings page writes `''`
-  when all entries are selected, so newly added relays or models join by
-  default until you make an explicit selection.
-- The per-provider block injected into the Models page is keyed by the
-  `llm-pi-ai` adapter namespace (`llm-pi-ai`, `pi-ai`, `llm-pi-ai-local`).
-  Providers from other adapters are configured in Settings → Relay guard.
+从目录安装时，请保留目录位置。DSH 会链接该目录，移动或删除它会使插件无法加载。
 
-## Install
+### 从归档安装
 
-The bundle is a local directory; in the GUI use **Plugins → Add plugin** and
-pick this folder, or install it with `plugin_manager` `install_bundle`.
+在仓库目录运行：
 
-For sharing, build an archive with `npm pack` (or use a release asset) and
-install it instead of the source folder:
+```bash
+npm pack
+```
 
-1. Open **Plugins → Add plugin**.
-2. Choose `dsh-relay-guard-0.3.0.tgz` (installable as-is), or unzip a share
-   archive and choose the unpacked `relay-guard` folder.
-3. Keep the folder/archive at a stable path if the plugin is installed from a
-   directory, then enable the bundle and open **Settings → Relay guard**.
+在 DSH 的 **插件 → 添加插件** 中选择生成的 `.tgz` 文件即可。归档已经包含运行所需的源码、locale、图标、vendored 依赖和许可证文件，不需要运行安装脚本，也不需要发布到 npm。
 
-No build step, install script, or npm publish is required. The package is
-self-contained: `vendor/` carries the two MIT-licensed helpers the Host's
-configuration schema needs (`@deepseek-ai/schemastery` and
-`@deepseek-ai/cosmokit`), with their license files.
+## 使用设置页
 
-## Verified in this installation
+在 **设置 → 中转站守护** 中可以配置：
 
-Earlier releases were verified live against DSH `0.3.0-rc.2` (bundle
-activation, Settings and provider-card slot registration, pooled subagents,
-native Continue, transient whitelist, aggregated provider in the model
-catalog). For `0.3.0` the following checks were run:
+- 每个 provider route 的请求并发上限；
+- 每个 provider route 的按步压缩阈值；
+- 按步压缩总开关；
+- 模型聚合开关，以及参与聚合的中转站和模型；
+- 接管重试、重试等待区间、最大重试次数和全量重试开关；
+- 失败回合自动继续和恢复链最大尝试次数。
 
-- Host mock run verified that selected-provider/selected-model filters merge
-  only the chosen routes, an explicit empty model list aggregates nothing, and
-  invalid/empty selection falls back to all providers and models.
-- Client module load and mock render verified the Settings section and the
-  three `settings.models.provider-card` registrations, that the catalog call
-  uses `remote.models.catalog()`, and that every literal locale key exists in
-  both English and Chinese dictionaries.
-- Syntax checks pass for both `index.js` and `client.js`.
+数字字段在失焦或按 Enter 后保存，开关和选择项即时保存。配置写入 dsh-relay-guard 自己的 profile 配置，不会修改供应商 profile。
 
-## Third-party notices
+虚拟 provider id、自定义错误码白名单和子智能体池默认路由等高级字段见下表；它们不都提供专用界面控件。`poolProvider`、`poolDefaultProvider`、`poolDefaultModel` 和 `aggregateProvider` 在插件加载时读取，修改后需要重新加载插件。
 
-`vendor/schemastery.mjs` and `vendor/cosmokit.mjs` are unmodified copies of the
-MIT-licensed `@deepseek-ai/schemastery` 3.20.0 and `@deepseek-ai/cosmokit`
-1.10.0 packages, except for one import specifier rewritten to point at the
-vendored file. Their license texts are in `vendor/LICENSE-schemastery` and
-`vendor/LICENSE-cosmokit`.
+在 **设置 → 模型** 页面，使用 `llm-pi-ai`、`pi-ai` 或 `llm-pi-ai-local` 适配器的供应商卡片还会显示并发和按步压缩快捷输入框。其他适配器请使用独立设置页。
+
+## 配置默认值
+
+设置页会写入插件自己的配置 namespace。下面是 bundle 的默认值；其中 JSON 字段以字符串形式保存。
+
+| 字段 | 默认值 | 说明 |
+| --- | --- | --- |
+| `limitsJson` | `{}` | `{ providerId: limit }`；`0` 或缺少条目表示不限，最大 `64`。 |
+| `defaultLimit` | `0` | 未在 `limitsJson` 中列出的供应商的默认上限。 |
+| `retryEnabled` | `true` | 在其他恢复策略放弃后接管重试。 |
+| `retryMinDelayMs` / `retryMaxDelayMs` | `50000` / `80000` | 接管重试和失败回合继续使用的随机等待区间。 |
+| `retryMaxAttempts` | `0` | 接管重试的最大尝试次数；`0` 表示不限。 |
+| `retryCodesJson` | 瞬时错误码列表 | 接管重试匹配的错误码 JSON 数组。 |
+| `retryAllCodes` | `false` | 忽略错误码白名单；取消和中止仍不会自动重试。 |
+| `continueEnabled` | `true` | 错误回合结束后尝试原生 Continue。 |
+| `continueMaxAttempts` | `6` | 连续失败恢复期间的自动继续次数上限；成功回合结束后重置，`0` 表示不限。 |
+| `poolProvider` | `spawn` | 子智能体池使用的 Host provider。 |
+| `poolDefaultProvider` / `poolDefaultModel` | `''` | 任务未指定路由时使用的可选兜底值。 |
+| `stepLimitsJson` | `{}` | `{ providerId: steps }`；`0` 或缺少条目表示关闭，最大 `100000`。 |
+| `compactionEnabled` | `true` | 按步压缩总开关。 |
+| `aggregateEnabled` | `true` | 是否注册虚拟聚合供应商。 |
+| `aggregateProvider` | `relay` | 虚拟供应商 id。 |
+| `aggregateProvidersJson` / `aggregateModelsJson` | `''` | 参与聚合的 JSON 字符串数组；空字符串表示全部。 |
+
+## 运行时兼容说明
+
+项目名称是 `dsh-relay-guard`。为了兼容已经安装的 profile 配置和模型选择，DSH 内部仍保留以下标识：
+
+- bundle/config id：`relay-guard`；
+- 设置页命名空间和 `/relayguard` 命令；
+- `relay_guard_*` 工具名；
+- 包身份：`@local/dsh-relay-guard`。
+
+不要手动把这些运行时标识替换成仓库名，否则已有配置和提示词中的工具调用可能失效。
+
+## 限制
+
+- 请求门禁作用于所有带 provider 的 `llm/stream` 请求，包括标题生成和压缩请求。
+- 重试、继续和压缩会额外调用模型并消耗额度。
+- provider 并发请求计数与子智能体池窗口计数独立；同一个数字不会表示两者合计的总槽位。
+- 子智能体队列、任务状态、失败恢复计数、按步计数和会话覆盖值都在内存中。
+- 模型聚合按精确 model id 合并，不按显示名称合并；最小上下文窗口策略可能让聚合模型的可用上下文小于某一条路由的上下文窗口。
+- 聚合路由切换只发生在尚未输出内容时；输出开始后，失败会交给当前请求的恢复流程。
+- 按步压缩会在步骤边界执行，历史过短或服务失败时可能跳过或延后。
+
+## 开发与验证
+
+项目是无构建步骤的 ES module bundle。可以用以下命令检查归档内容：
+
+```bash
+npm pack --dry-run
+```
+
+修改插件后，可先检查 Host 和 Client 入口的语法，再打包并在 DSH 中验证安装、设置保存和模型目录：
+
+```bash
+node --check index.js
+node --check client.js
+```
+
+涉及请求重试、并发调度或聚合路由的修改，还应使用实际供应商或可控的模拟适配器验证对应行为。
+
+## 第三方许可
+
+`vendor/schemastery.mjs` 和 `vendor/cosmokit.mjs` 是随项目分发的 MIT 许可依赖，许可证文本位于：
+
+- `vendor/LICENSE-schemastery`
+- `vendor/LICENSE-cosmokit`
+
+## 项目地址
+
+- GitHub：[nsfw404/dsh-relay-guard](https://github.com/nsfw404/dsh-relay-guard)
+- 英文文档：[README.en.md](README.en.md)

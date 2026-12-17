@@ -4,6 +4,14 @@
   "private": true,
   "type": "module",
   "description": "Provider concurrency gates, retry/continue recovery, step compaction, a provider-aware subagent pool, and user-selectable model aggregation for relay providers",
+  "homepage": "https://github.com/nsfw404/dsh-relay-guard#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nsfw404/dsh-relay-guard.git"
+  },
+  "bugs": {
+    "url": "https://github.com/nsfw404/dsh-relay-guard/issues"
+  },
   "icon": "./icon.svg",
   "engines": {
     "dsh": "^0.3.0-rc.2"
@@ -24,6 +32,7 @@
     "vendor/*.mjs",
     "vendor/LICENSE-*",
     "README.md",
+    "README.en.md",
     "icon.svg"
   ],
   "dsh": {

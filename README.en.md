@@ -1,0 +1,171 @@
+# dsh-relay-guard
+
+`dsh-relay-guard` is a relay-management plugin for DeepSeek Harness (DSH). It provides provider concurrency controls, failure recovery, step compaction, subagent queues, and model aggregation.
+
+[简体中文](README.md)
+
+> Current version: `0.3.0` · requires DSH `0.3.x` (`engines.dsh` is `^0.3.0-rc.2`)
+
+## Features
+
+### Provider concurrency gates
+
+- Set a maximum number of in-flight LLM streams for each provider route.
+- Requests wait before they reach the adapter, so a relay does not receive more concurrent requests than its configured limit.
+- The same configured limit is also used for windows in the dsh-relay-guard subagent pool. Model request counts and pooled child-window counts are independent counters; they are not one combined budget.
+- `0` or a blank value means unlimited. A provider limit is capped at `64`.
+- Changes take effect immediately without a restart.
+
+### Retry and failed-turn continuation
+
+- DSH's existing request recovery policies run first. dsh-relay-guard takes over only when downstream policies do not retry the failure.
+- Takeover retries use a transient-code allowlist by default. It covers errors such as rate limits, server failures, timeouts, transport failures, early stream closure, empty or malformed responses, `HTTP_429`, and `HTTP_5xx`.
+- The default delay is a random `50–80` seconds. Both the delay range and the maximum number of attempts are configurable; `0` means unlimited attempts.
+- `retryAllCodes` bypasses the allowlist for relays that report unusual codes. Cancellation and abort operations are never retried automatically.
+- A turn that still ends in an error can use DSH's native Continue flow. The plugin sends the same empty `retry` message as the native button; it does not insert a prose instruction such as “continue”.
+- Automatic continuation attempts are tracked in in-memory session state, with a default maximum of `6` and a reset after a successful turn. Continuation remains subject to DSH's session state and Continue eligibility. The error-code allowlist only filters takeover retries, not continuation; disable `continueEnabled` to prevent automatic continuation after permanent errors.
+
+Retries and continuations make additional model requests and may increase usage costs.
+
+### Provider-aware subagent pool
+
+The bundle exposes these tools for reading real provider catalogs and queueing subagents:
+
+| Tool | Purpose |
+| --- | --- |
+| `relay_guard_models` | Lists the providers and models advertised by the live adapters, together with limits, step rules, and current usage. It uses a five-minute cache; pass `refresh: true` to refresh it. |
+| `relay_guard_status` | Shows per-provider request and child usage, queued work, and the current recovery policy. |
+| `relay_guard_run` | Queues self-contained tasks. A task starts when its target provider has a free child window and the Host subagent tree has capacity. Omitting `provider` can spread a model across several relays that advertise it. The call returns immediately and completion notices come from the child agents. |
+| `relay_guard_task` | Lists queued or running tasks, or cancels a task by id. |
+| `relay_guard_steps` | Reads or changes the current conversation's step-compaction override. |
+
+`relay_guard_run` always dispatches in the background; its `wait` parameter is reserved. Queue contents, running tasks, and task state are in memory and are lost when the bundle reloads.
+
+### Step compaction
+
+For relays with a hard model-step budget, configure “compact every N steps” per provider. Before the next model step, the bundle calls DSH's native `compaction` service and keeps the latest reply together with its tool results.
+
+- Compaction is enabled by default, but `stepLimitsJson` defaults to `{}`, so no provider has a threshold by default.
+- The `relay_guard_steps` tool accepts `status`, `set`, and `off`. The chat command accepts `/relayguard 100`, `/relayguard status`, and `/relayguard off`.
+- `off` sets the current conversation override to `0`, disabling compaction for that conversation. It does not restore the provider threshold. Conversation overrides are in memory and disappear when the bundle reloads.
+- Compaction can be skipped or delayed when the history is too short, the compaction service is unavailable, or another compaction is already running. It cannot guarantee that a relay's hard step limit will never be reached.
+
+### Model aggregation
+
+When enabled, the bundle registers a virtual provider named `relay` by default. It merges models with the **same exact model id** from the selected relays into one selectable model.
+
+- Choose participating relays and models in **Settings → Relay guard → Model aggregation**.
+- An empty string means all entries; an explicit JSON `[]` means no entries.
+- The aggregate reports the smallest known context window among its routes and the union of their reasoning efforts.
+- Requests rank candidate routes by live load and prefer routes that have not failed within the last `60` seconds. If every route is cooling down, they are still eligible. Each request tries at most the first four candidates, and it does not switch routes automatically after content has been emitted.
+- Selected routes still pass through the provider concurrency gate and may wait for a free slot.
+
+## Installation
+
+### Install from a directory
+
+1. Clone this repository, or download and extract the source through GitHub's **Code → Download ZIP**.
+2. Open **Plugins → Add plugin** in DSH and select the source root: the directory that directly contains `package.json`, usually named `dsh-relay-guard` or `dsh-relay-guard-main`. No build step is required.
+3. Enable the bundle and open **Settings → Relay guard**.
+
+Keep a directory installation at a stable path. DSH links the directory, so moving or deleting it makes the bundle unavailable.
+
+### Install an archive
+
+Run this in the repository directory:
+
+```bash
+npm pack
+```
+
+Select the generated `.tgz` file in **Plugins → Add plugin**. The archive includes the source files, locales, icon, vendored dependencies, and license notices needed at runtime. It does not require an install script or an npm publish.
+
+## Settings
+
+Open **Settings → Relay guard** to configure:
+
+- request concurrency per provider route;
+- step-compaction thresholds per provider route;
+- the compaction switch;
+- model aggregation and the selected relays and models;
+- takeover retry, retry delays, maximum attempts, and the retry-all-codes switch;
+- failed-turn continuation and the maximum recovery-chain attempts.
+
+Numeric fields save on blur or Enter. Switches and selections save immediately. Settings are written to dsh-relay-guard's own profile configuration and do not modify provider profiles.
+
+See the table below for advanced fields such as the virtual provider id, custom retry-code allowlist, and pool defaults; not all of them have dedicated UI controls. `poolProvider`, `poolDefaultProvider`, `poolDefaultModel`, and `aggregateProvider` are read when the plugin loads, so changes to them require a plugin reload.
+
+On the **Models** page, provider cards from the `llm-pi-ai`, `pi-ai`, and `llm-pi-ai-local` adapters also show shortcut fields for concurrency and step compaction. Other adapters use the dedicated settings page.
+
+## Configuration defaults
+
+The settings page writes the bundle's own configuration namespace. These are the bundle defaults; JSON fields are stored as strings.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `limitsJson` | `{}` | `{ providerId: limit }`; `0` or a missing entry means unlimited, maximum `64`. |
+| `defaultLimit` | `0` | Fallback limit for providers missing from `limitsJson`. |
+| `retryEnabled` | `true` | Take over after other recovery policies decline. |
+| `retryMinDelayMs` / `retryMaxDelayMs` | `50000` / `80000` | Random delay range for takeover retries and failed-turn continuation. |
+| `retryMaxAttempts` | `0` | Maximum takeover attempts; `0` means unlimited. |
+| `retryCodesJson` | transient-code list | JSON array of codes accepted by takeover retry. |
+| `retryAllCodes` | `false` | Ignore the code allowlist; cancellation and abort are still not retried. |
+| `continueEnabled` | `true` | Try native Continue after an error turn. |
+| `continueMaxAttempts` | `6` | Maximum automatic continuations during consecutive failed recovery; resets after a successful turn. `0` means unlimited. |
+| `poolProvider` | `spawn` | Host provider used by the subagent pool. |
+| `poolDefaultProvider` / `poolDefaultModel` | `''` | Optional fallback when a task does not specify a route. |
+| `stepLimitsJson` | `{}` | `{ providerId: steps }`; `0` or a missing entry means off, maximum `100000`. |
+| `compactionEnabled` | `true` | Global step-compaction switch. |
+| `aggregateEnabled` | `true` | Register the virtual aggregate provider. |
+| `aggregateProvider` | `relay` | Virtual provider id. |
+| `aggregateProvidersJson` / `aggregateModelsJson` | `''` | JSON string arrays of selected entries; an empty string means all. |
+
+## Runtime compatibility
+
+The project name is `dsh-relay-guard`. To keep existing profiles, model selections, and tool prompts working, DSH runtime identifiers remain:
+
+- bundle/config id: `relay-guard`;
+- settings namespace and `/relayguard` command;
+- all `relay_guard_*` tool names;
+- package identity: `@local/dsh-relay-guard`.
+
+Do not replace these runtime identifiers with the repository name manually. Existing configuration and tool calls may stop resolving.
+
+## Limitations
+
+- The request gate covers every provider-backed `llm/stream` request, including title generation and compaction requests.
+- Retries, continuations, and compaction make additional model calls and consume quota.
+- Provider request counts and pooled child-window counts are independent. The same configured number is not a combined total-slot limit.
+- Subagent queues, task state, recovery counters, step counters, and conversation overrides are in memory.
+- Aggregation matches exact model ids, not display names. Its minimum-context policy can make the aggregate more conservative than one of its routes.
+- Route switching only happens before output is emitted; after output starts, the current request's recovery path handles the failure.
+- Step compaction runs at step boundaries and may be skipped or delayed when history is short or the service fails.
+
+## Development and verification
+
+This is an ES module bundle with no build step. To inspect the archive file list, run:
+
+```bash
+npm pack --dry-run
+```
+
+After changing the plugin, check the Host and Client entry points, then pack and verify installation, settings persistence, and the model catalog in DSH:
+
+```bash
+node --check index.js
+node --check client.js
+```
+
+Changes to retry behavior, concurrency scheduling, or aggregate routing should also be exercised against an actual provider or a controlled mock adapter.
+
+## Third-party notices
+
+`vendor/schemastery.mjs` and `vendor/cosmokit.mjs` are MIT-licensed dependencies distributed with the bundle. Their license texts are:
+
+- `vendor/LICENSE-schemastery`
+- `vendor/LICENSE-cosmokit`
+
+## Project
+
+- GitHub: [nsfw404/dsh-relay-guard](https://github.com/nsfw404/dsh-relay-guard)
+- Chinese documentation: [README.md](README.md)
