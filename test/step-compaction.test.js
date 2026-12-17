@@ -75,6 +75,7 @@ async function harness({ engine, history = [...settledStep(), ...settledStep(2, 
   const tools = new Map()
   const session = surface(['system/message', 'user/message', 'assistant/message', 'user/message', 'assistant/message'])
   session.id = 'fixture'
+  session.header = { createdAt: 1 }
   const append = event => { history.push(event) }
   const context = {
     sessionProjections: { async register() { return { stateOf: () => history.reduce(foldStepState, initialStepState()) } } },
@@ -107,11 +108,16 @@ test('restored threshold triggers preset engine and recognizes external compacti
   await fixture.step()
   assert.equal(calls, 1)
   assert.equal((await fixture.status()).stepsSinceCompaction, 0)
+  assert.equal((await fixture.status()).metrics.attempts, 1)
+  assert.equal((await fixture.status()).metrics.succeeded, 1)
+  assert.equal((await fixture.status()).metrics.lastOwnCheckpoint, 10)
   await fixture.step()
   assert.equal(calls, 1)
   for (const event of settledStep(3, 11)) fixture.append(event)
   fixture.append(checkpoint(20))
   assert.equal((await fixture.status()).lastCompactionSeq, 20)
+  assert.equal((await fixture.status()).metrics.succeeded, 1)
+  assert.equal((await fixture.status()).metrics.lastOwnCheckpoint, 10)
 })
 
 test('aggregate provider falls back to the smallest selected relay threshold after reload', async () => {
@@ -162,6 +168,7 @@ test('idle threshold uses compactNow and reentrancy cannot start a second attemp
       fixture.session.surface.replaceGeneration += 1; return {} } } })
   fixture.idle()
   fixture.idle()
+  await new Promise(resolve => setImmediate(resolve))
   assert.equal(calls, 1)
   finish()
   await new Promise(resolve => setImmediate(resolve))
@@ -172,4 +179,17 @@ test('lifecycle seed clears stale native compaction lock', () => {
   const state = [{ type: 'compaction/start' }, { type: 'session/end-seed' }]
     .reduce(foldStepState, initialStepState())
   assert.equal(state.activeCompaction, false)
+})
+
+test('replays turn progress and native checkpoint count without counting a failed attempt', () => {
+  const events = [{ type: 'turn/start', seq: 0, data: { turn: 1 } }, ...settledStep(1, 1),
+    { type: 'turn/end', seq: 4, data: { turn: 1, reason: { kind: 'completed' } } },
+    { type: 'compaction/start', seq: 5 }, { type: 'compaction/end', seq: 6, data: { error: 'failed' } },
+    checkpoint(7), { type: 'turn/start', seq: 8, data: { turn: 2 } }]
+  const state = events.reduce(foldStepState, initialStepState())
+  assert.equal(state.turns, 2)
+  assert.equal(state.endedTurns, 1)
+  assert.equal(state.inTurn, true)
+  assert.equal(state.turnSteps, 0)
+  assert.equal(state.checkpoints, 1)
 })

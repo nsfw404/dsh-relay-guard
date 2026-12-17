@@ -49,12 +49,14 @@
 - 只统计收到完整助手回复并结束的步骤；失败重试、未完成回复、继承自父会话的历史不单独计步。计数从会话日志恢复，插件重载不会把累计步数清零。间隔从上一次实际替换历史的原生摘要检查点开始；从未压缩过时按会话创建以来已完成的步数计算。
 - 手动、系统和其他插件生成的原生摘要检查点都会重置间隔。已有压缩锁时不重复调用。压缩后端优先从所属智能体预设获取，根配置里的 `inactive` 不能单独说明预设是否支持压缩。
 - `relay_guard_steps` 的状态包含 `engineAvailable`、`activeCompaction`、`lastCompactionSeq`、`lastOutcome` 和 `lastError`，可以区分后端不可用、历史范围不足、失败和实际替换成功。缺少后端或调用失败也会记录日志。
+- 聊天输入框下方显示“守护压缩”实时状态：间隔进度条、对话轮数和本插件成功压缩次数。展开可查看本轮/累计步数、后端状态、本插件触发/成功次数、全部原生检查点及最近检查点来源；读取中断会明确显示连接异常。
+- 对话轮数和全部检查点由会话日志恢复。本插件归因次数独立保存在 DSH 存储中，从启用此统计后开始记录；既有检查点标为“其他来源 / 未归因”，不会补算成本插件成功。存储失败时显示提示并暂用内存计数。
 - `relay_guard_steps` 工具支持 `status`、`set` 和 `off`；聊天命令支持 `/relayguard 100`、`/relayguard status` 和 `/relayguard off`。
 - `off` 会把当前会话的覆盖值设为 `0`，也就是关闭该会话的按步压缩；它不会恢复供应商默认阈值。会话覆盖值保存在内存中，插件重载后清除。
 - 历史过短、压缩服务不可用或已有压缩任务占用时，压缩可能跳过并延后，因此它不能保证永远不触及中转站的硬步数上限。
 - 聚合供应商在插件重载后无法从助手消息还原本次实际选中的上游路由；这时会在已选中转站的正数步数阈值中采用最小值，作为保守回退。当前会话未重载时仍使用实际路由阈值；步数策略不保证绕过供应商自己的会话限制。
 
-计步、会话日志恢复和运行中/空闲双入口的设计参考了 [HolynnChen/dsh-step-compact](https://github.com/HolynnChen/dsh-step-compact) 1.7.1。dsh-relay-guard 仍使用按供应商阈值的配置方式，不复制其会话面板、四种调度模式或备用摘要模型。
+计步、会话日志恢复和运行中/空闲双入口的设计参考了 [HolynnChen/dsh-step-compact](https://github.com/HolynnChen/dsh-step-compact) 1.7.1。dsh-relay-guard 使用按供应商阈值的配置方式和独立状态区，不包含其四种调度模式或备用摘要模型。
 
 ### 模型聚合
 
@@ -159,11 +161,13 @@ npm pack --dry-run
 修改插件后，可先检查 Host 和 Client 入口的语法，再打包并在 DSH 中验证安装、设置保存和模型目录：
 
 ```bash
+npm install
 node --check index.js
 node --check client.js
-node --test test/step-compaction.test.js
-DSH_INSTALL_DIR=/path/to/installed/dsh node --test test/native-compaction.test.js
+DSH_INSTALL_DIR=/path/to/installed/dsh node --test test/*.test.js
 ```
+
+React 开发依赖仅用于界面渲染测试；插件运行时使用 DSH 提供的 React。
 
 涉及请求重试、并发调度或聚合路由的修改，还应使用实际供应商或可控的模拟适配器验证对应行为。
 

@@ -27,6 +27,7 @@
   "files": [
     "index.js",
     "step-compaction.js",
+    "compaction-status.js",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",
@@ -49,5 +50,9 @@
         "@deepseek-ai/dsh-api-remotes"
       ]
     }
+  },
+  "devDependencies": {
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3"
   }
 }

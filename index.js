@@ -21,6 +21,7 @@ import { randomUUID } from 'node:crypto'
 import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { selectStepCompactionRange, stepProjection } from './step-compaction.js'
+import { createCompactionStatus } from './compaction-status.js'
 
 /**
  * Resolve the Host's Schemastery copy. Bundles installed from a workspace
@@ -556,6 +557,22 @@ export async function apply(ctx, rawConfig = {}) {
   const stepState = new WeakMap()
   const stepOverrides = new Map()
   const upstreamBySession = new Map()
+  const statusUI = await createCompactionStatus(ctx, statusSnapshot)
+
+  function statusSnapshot(agent) {
+    const state = stepStateOf(agent.session)
+    return {
+      sessionId: agent.id, provider: effectiveProviderOf(agent) ?? null,
+      override: stepOverrides.get(agent.id) ?? null, effectiveThreshold: stepLimitOf(agent),
+      completedSteps: state.completed, stepsSinceCompaction: state.completed - state.compactedAt,
+      turns: state.turns, endedTurns: state.endedTurns, turnSteps: state.turnSteps, inTurn: state.inTurn,
+      checkpoints: state.checkpoints, compactionEnabled: compactionEnabled.get() === true,
+      engineAvailable: typeof compactionEngineOf(agent)?.compactRegion === 'function',
+      activeCompaction: state.activeCompaction || state.busy, lastCompactionSeq: state.lastCompactionSeq,
+      lastOutcome: state.lastOutcome, lastError: state.lastError, retryAtStep: state.retryAt,
+      metrics: statusUI.metrics(agent.session),
+    }
+  }
 
   function stepStateOf(session) {
     let state = stepState.get(session)
@@ -620,7 +637,17 @@ export async function apply(ctx, rawConfig = {}) {
     }
     state.lastOutcome = outcome
     state.lastError = message
+    statusUI.changed(agent.session)
   }
+
+  ctx.effect(() => {
+    const notify = () => {
+      for (const agent of ctx.agents.list()) statusUI.changed(agent.session)
+    }
+    const subscriptions = [compactionEnabled, stepLimitsJson, aggregateProvidersJson]
+      .filter(field => typeof field.subscribe === 'function').map(field => field.subscribe(notify))
+    return () => subscriptions.forEach(dispose => dispose())
+  }, 'relay-guard: status configuration')
 
   async function compactBeforeStep(agent, signal, selection, idle = false) {
     if (compactionEnabled.get() !== true) return
@@ -651,6 +678,8 @@ export async function apply(ctx, rawConfig = {}) {
     state.busy = true
     const before = session.surface.replaceGeneration
     try {
+      await statusUI.attempted(session)
+      if (signal?.aborted || lifetime.signal.aborted) return
       const result = idle ? await engine.compactNow(agent, signal) : await engine.compactRegion(
         range.start,
         range.end,
@@ -661,6 +690,7 @@ export async function apply(ctx, rawConfig = {}) {
         stepStateOf(session)
         state.retryAt = 0
         compactionNote(agent, state, 'compacted')
+        await statusUI.succeeded(session, state.lastCompactionSeq)
         ctx.logger.info(
           'relay-guard: step compaction for %s at step %s (provider %s)',
           agent.id, state.completed, effectiveProviderOf(agent, selection) ?? 'unknown',
@@ -675,6 +705,7 @@ export async function apply(ctx, rawConfig = {}) {
       compactionNote(agent, state, 'failed', errorText(error))
     } finally {
       state.busy = false
+      statusUI.changed(session)
     }
   }
 
@@ -1364,23 +1395,8 @@ export async function apply(ctx, rawConfig = {}) {
         if (steps <= 0) throw new Error('steps must be a positive integer')
         stepOverrides.set(agent.id, steps)
       }
-      const state = stepStateOf(agent.session)
-      const threshold = stepLimitOf(agent)
-      return {
-        action,
-        provider: effectiveProviderOf(agent) ?? null,
-        override: stepOverrides.get(agent.id) ?? null,
-        effectiveThreshold: threshold,
-        completedSteps: state.completed,
-        stepsSinceCompaction: state.completed - state.compactedAt,
-        compactionEnabled: compactionEnabled.get() === true,
-        engineAvailable: typeof compactionEngineOf(agent)?.compactRegion === 'function',
-        activeCompaction: state.activeCompaction || state.busy,
-        lastCompactionSeq: state.lastCompactionSeq,
-        lastOutcome: state.lastOutcome,
-        lastError: state.lastError,
-        retryAtStep: state.retryAt,
-      }
+      if (action !== 'status') statusUI.changed(agent.session)
+      return { action, ...statusSnapshot(agent) }
     },
   }
 
@@ -1411,12 +1427,14 @@ export async function apply(ctx, rawConfig = {}) {
         }
         if (input === 'off' || input === '0') {
           stepOverrides.set(agent.id, 0)
+          statusUI.changed(agent.session)
           return { kind: 'success', text: `已关闭当前会话的按步压缩覆盖。\n${describeStepRule(agent)}` }
         }
         const requested = input.startsWith('set ') ? input.slice(4).trim() : input
         const steps = clampNumber(requested, 1, 100_000, 0)
         if (steps <= 0) return { kind: 'error', text: `无法识别“${input}”。用 /relayguard help 查看用法。` }
         stepOverrides.set(agent.id, steps)
+        statusUI.changed(agent.session)
         return { kind: 'success', text: `已设置当前会话每 ${steps} 步压缩。\n${describeStepRule(agent)}` }
       },
     }), 'relay-guard: command')

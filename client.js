@@ -7,7 +7,7 @@
  */
 window.__ModuleLoader__.load({
   id: '@local/dsh-relay-guard',
-  factory(require) {
+  factory(require) { // dsh-skip-func-length
     const React = require('react')
     const h = React.createElement
 
@@ -77,6 +77,21 @@ window.__ModuleLoader__.load({
       saved: 'Saved',
       saveFailed: 'Could not save',
       seconds: 's',
+      monitor: 'Relay compaction', monitorLoading: 'Connecting', monitorDisconnected: 'Disconnected',
+      monitorActive: 'Monitoring', monitorOff: 'Off', monitorMissing: 'Engine unavailable',
+      monitorBusy: 'Compacting', monitorDue: 'Due', monitorFailed: 'Deferred after failure',
+      monitorTurns: '{n} turns', monitorOwn: '{n} own successes', monitorSteps: '{n}/{limit} steps',
+      monitorTotal: 'Completed steps', monitorTurn: 'Current turn steps', monitorEnded: 'Ended turns',
+      monitorAttempts: 'Our attempts', monitorSuccess: 'Our successful compactions',
+      monitorCheckpoints: 'All native checkpoints', monitorCheckpoint: 'Latest checkpoint',
+      monitorSource: 'Latest checkpoint source', monitorOurs: 'Relay guard', monitorUnknown: 'Other / unattributed',
+      monitorOutcome: 'Latest result', monitorError: 'Latest error', monitorTracking: 'Attribution since',
+      monitorStorage: 'Counters not persisted', monitorBackend: 'Compaction engine', monitorAvailable: 'Available',
+      monitorRemaining: '{n} steps remaining', monitorWaiting: 'Waiting for a safe boundary',
+      monitorInterval: 'Interval progress', monitorNext: 'Next compaction',
+      outcomeCompacted: 'History replaced', outcomeFailed: 'Failed', outcomeRange: 'No safe history range',
+      outcomeUnchanged: 'No history replacement', outcomeRunning: 'Another compaction is running',
+      outcomeWaiting: 'Waiting for threshold', monitorUnavailable: 'Session not active',
     }
 
     const ZH = {
@@ -138,6 +153,21 @@ window.__ModuleLoader__.load({
       saved: '已保存',
       saveFailed: '保存失败',
       seconds: '秒',
+      monitor: '守护压缩', monitorLoading: '连接中', monitorDisconnected: '连接中断',
+      monitorActive: '监测中', monitorOff: '未开启', monitorMissing: '后端不可用',
+      monitorBusy: '正在压缩', monitorDue: '已达阈值', monitorFailed: '失败后延后',
+      monitorTurns: '第 {n} 轮', monitorOwn: '本插件成功 {n} 次', monitorSteps: '{n}/{limit} 步',
+      monitorTotal: '累计有效步数', monitorTurn: '本轮有效步数', monitorEnded: '已结束对话轮数',
+      monitorAttempts: '本插件触发次数', monitorSuccess: '本插件成功压缩',
+      monitorCheckpoints: '全部原生检查点', monitorCheckpoint: '最近检查点',
+      monitorSource: '最近检查点来源', monitorOurs: '中转站守护', monitorUnknown: '其他来源 / 未归因',
+      monitorOutcome: '最近结果', monitorError: '最近错误', monitorTracking: '归因统计起始',
+      monitorStorage: '次数尚未持久化', monitorBackend: '压缩后端', monitorAvailable: '可用',
+      monitorRemaining: '还剩 {n} 步', monitorWaiting: '等待安全压缩边界',
+      monitorInterval: '间隔进度', monitorNext: '下次压缩',
+      outcomeCompacted: '历史已替换', outcomeFailed: '失败', outcomeRange: '没有安全压缩范围',
+      outcomeUnchanged: '历史未替换', outcomeRunning: '已有压缩正在进行',
+      outcomeWaiting: '等待阈值', monitorUnavailable: '会话尚未激活',
     }
 
     const styles = {
@@ -666,7 +696,7 @@ window.__ModuleLoader__.load({
     }
 
     /** Main Settings → Relay guard section. */
-    function RelayGuardSection(props) {
+    function RelayGuardSection(props) { // dsh-skip-func-length
       const { config, ctx, t } = props
       const limitsText = useField(config, LIMITS_FIELD)
       const stepLimitsText = useField(config, 'stepLimitsJson')
@@ -1106,8 +1136,114 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function useCompactionStatus(ctx, sessionId) {
+      const [result, setResult] = React.useState({ value: null, error: null })
+      React.useEffect(() => {
+        const controller = new AbortController()
+        let retryTimer
+        let cursor = {}
+        let failures = 0
+        setResult({ value: null, error: null })
+        async function follow() {
+          while (!controller.signal.aborted) {
+            try {
+              const response = await ctx.connection.rpc.call('/api', 'relay-guard-compaction',
+                { sessionId, ...cursor }, AbortSignal.any([controller.signal, AbortSignal.timeout(35000)]))
+              if (controller.signal.aborted) return
+              if (!response.ok) throw response.error
+              if (response.value !== null) {
+                const next = response.value
+                if (next.sessionId !== sessionId || !Number.isSafeInteger(next.revision)) throw new Error('Invalid status')
+                cursor = { after: next.revision, createdAt: next.createdAt }
+                setResult({ value: next, error: null })
+              } else setResult(previous => ({ ...previous, error: null }))
+              failures = 0
+            } catch (error) {
+              if (controller.signal.aborted) return
+              if (error?.code === 'session') cursor = {}
+              setResult(previous => ({ ...previous, error: error?.code ?? 'read-error' }))
+              retryTimer = setTimeout(follow, Math.min(15000, 1000 * 2 ** failures++))
+              return
+            }
+          }
+          return
+        }
+        void follow()
+        return () => { controller.abort(); clearTimeout(retryTimer) }
+      }, [ctx, sessionId])
+      return result
+    }
+
+    const monitorCSS = `
+      .rg-monitor{font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary);max-width:100%;min-width:0;letter-spacing:0}
+      .rg-monitor summary{cursor:pointer;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;list-style:none;min-height:28px;outline-offset:2px}
+      .rg-monitor summary::-webkit-details-marker{display:none}
+      .rg-monitor summary::after{content:'+';margin-left:auto;font-size:16px;width:16px;text-align:center}
+      .rg-monitor[open] summary::after{content:'−'}
+      .rg-monitor strong{font-weight:500;color:var(--dsw-alias-label-primary)}
+      .rg-monitor[data-tone=error] strong{color:var(--dsw-alias-state-error-primary)}
+      .rg-monitor[data-tone=busy] strong{color:var(--dsw-alias-brand-primary)}
+      .rg-monitor progress{appearance:none;width:76px;height:4px;border:0;border-radius:2px;overflow:hidden;flex:none;background:var(--dsw-alias-bg-layer-2)}
+      .rg-monitor progress::-webkit-progress-bar{background:var(--dsw-alias-bg-layer-2)}
+      .rg-monitor progress::-webkit-progress-value{background:var(--dsw-alias-brand-primary)}
+      .rg-monitor dl{display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,2fr);gap:5px 14px;margin:8px 0;padding:10px 0;border-top:1px solid var(--dsw-alias-border-l1)}
+      .rg-monitor dt,.rg-monitor dd{margin:0;overflow-wrap:anywhere;min-width:0}
+      .rg-monitor dd{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}
+      .rg-monitor .rg-warning{color:var(--dsw-alias-state-error-primary)}
+      @media(max-width:520px){.rg-monitor summary{gap:4px 7px}.rg-monitor progress{width:50px}.rg-monitor dl{grid-template-columns:minmax(100px,1fr) minmax(0,1.4fr)}}
+    `
+
+    function CompactionMonitor(props) {
+      const { ctx, t, sessionId } = props
+      // The projection is pushed by DSH; the status feed adds live configuration
+      // and plugin-attributed outcomes that are not part of the session log.
+      const projection = props.useProjection('dshRelayGuardSteps')
+      const feed = useCompactionStatus(ctx, sessionId)
+      const status = feed.value
+      const data = status ? { ...status, ...projection } : null
+      const error = feed.error
+      const enabled = status?.compactionEnabled && status.effectiveThreshold > 0
+      const limit = status?.effectiveThreshold ?? 0
+      const since = data?.stepsSinceCompaction ?? 0
+      const busy = data?.activeCompaction || status?.activeCompaction
+      let label = !status ? t('monitorLoading') : !enabled ? t('monitorOff')
+        : !status.engineAvailable ? t('monitorMissing') : busy ? t('monitorBusy')
+          : status.lastOutcome === 'failed' ? t('monitorFailed')
+            : since >= limit ? t('monitorDue') : t('monitorActive')
+      if (error) label = t(error === 'session' ? 'monitorUnavailable' : 'monitorDisconnected')
+      const text = (key, n) => t(key).replace('{n}', String(n))
+      const outcome = { compacted: 'outcomeCompacted', failed: 'outcomeFailed',
+        'no-safe-range': 'outcomeRange', 'no-replacement': 'outcomeUnchanged',
+        'already-running': 'outcomeRunning', 'engine-unavailable': 'monitorMissing' }
+      const row = (key, value) => h(React.Fragment, { key }, h('dt', null, t(key)), h('dd', null, value))
+      const own = status?.metrics ?? {}
+      const attributed = data?.lastCompactionSeq !== null && data?.lastCompactionSeq === own.lastOwnCheckpoint
+      return h('details', { className: 'rg-monitor', 'data-testid': 'relay-compaction-monitor',
+        'data-tone': error || status?.lastError || (enabled && !status?.engineAvailable) ? 'error' : busy ? 'busy' : 'normal' },
+        h('style', null, monitorCSS),
+        h('summary', null,
+          h('strong', null, `${t('monitor')} · ${label}`),
+          data && enabled ? h('span', null, text('monitorSteps', since).replace('{limit}', String(limit))) : null,
+          data && enabled ? h('progress', { max: limit, value: Math.min(since, limit), 'aria-label': t('monitor') }) : null,
+          data ? h('span', null, text('monitorTurns', data.turns)) : null,
+          status ? h('span', null, text('monitorOwn', own.succeeded ?? 0)) : null),
+        data ? h('dl', null,
+          row('monitorTotal', data.completedSteps), row('monitorTurn', data.turnSteps),
+          row('monitorEnded', data.endedTurns),
+          row('monitorInterval', enabled ? `${since} / ${limit}` : t('monitorOff')),
+          row('monitorNext', enabled ? since >= limit ? t('monitorWaiting') : text('monitorRemaining', limit - since) : t('monitorOff')),
+          row('monitorBackend', status.engineAvailable ? t('monitorAvailable') : t('monitorMissing')),
+          row('monitorAttempts', own.attempts ?? 0), row('monitorSuccess', own.succeeded ?? 0),
+          row('monitorCheckpoints', data.checkpoints), row('monitorCheckpoint', data.lastCompactionSeq ?? '—'),
+          row('monitorSource', data.lastCompactionSeq === null ? '—' : t(attributed ? 'monitorOurs' : 'monitorUnknown')),
+          row('monitorOutcome', t(outcome[status.lastOutcome] ?? 'outcomeWaiting')),
+          own.trackingSince ? row('monitorTracking', new Date(own.trackingSince).toLocaleString()) : null,
+          status.lastError ? row('monitorError', status.lastError) : null,
+          own.storageError ? h('dd', { className: 'rg-warning' }, t('monitorStorage')) : null) : null)
+    }
+
     return {
-      inject: ['slots', 'locale', 'remote', 'remote.settings', 'remote.models'],
+      inject: ['slots', 'locale', 'connection', 'remote', 'remote.settings', 'remote.models'],
       apply(ctx, config) {
         ctx.effect(() => ctx.locale.register(NS, { en: EN, zh: ZH }), 'relay-guard: dictionaries')
 
@@ -1125,6 +1261,11 @@ window.__ModuleLoader__.load({
           label: () => ctx.locale.bind(NS)('nav'),
           inject: injected,
         }, RelayGuardSection))
+
+        ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
+          name: 'conversation.composer.dock', id: 'relay-guard-compaction', order: 3,
+          inject: injected,
+        }, CompactionMonitor))
 
         for (const key of ['llm-pi-ai', 'pi-ai', 'llm-pi-ai-local']) {
           ctx.slots.inject('settings.models.provider-card', () => ctx.slots.register({
