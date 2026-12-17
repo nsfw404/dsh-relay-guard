@@ -92,6 +92,7 @@ window.__ModuleLoader__.load({
       outcomeCompacted: 'History replaced', outcomeFailed: 'Failed', outcomeRange: 'No safe history range',
       outcomeUnchanged: 'No history replacement', outcomeRunning: 'Another compaction is running',
       outcomeWaiting: 'Waiting for threshold', monitorUnavailable: 'Session not active',
+      monitorProgress: 'Step interval used', monitorState: 'Status', monitorClose: 'Close',
     }
 
     const ZH = {
@@ -168,6 +169,7 @@ window.__ModuleLoader__.load({
       outcomeCompacted: '历史已替换', outcomeFailed: '失败', outcomeRange: '没有安全压缩范围',
       outcomeUnchanged: '历史未替换', outcomeRunning: '已有压缩正在进行',
       outcomeWaiting: '等待阈值', monitorUnavailable: '会话尚未激活',
+      monitorProgress: '步数间隔已用', monitorState: '当前状态', monitorClose: '关闭',
     }
 
     const styles = {
@@ -1175,26 +1177,57 @@ window.__ModuleLoader__.load({
     }
 
     const monitorCSS = `
-      .rg-monitor{font-size:12px;line-height:1.5;color:var(--dsw-alias-label-secondary);max-width:100%;min-width:0;letter-spacing:0}
-      .rg-monitor summary{cursor:pointer;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;list-style:none;min-height:28px;outline-offset:2px}
-      .rg-monitor summary::-webkit-details-marker{display:none}
-      .rg-monitor summary::after{content:'+';margin-left:auto;font-size:16px;width:16px;text-align:center}
-      .rg-monitor[open] summary::after{content:'−'}
-      .rg-monitor strong{font-weight:500;color:var(--dsw-alias-label-primary)}
-      .rg-monitor[data-tone=error] strong{color:var(--dsw-alias-state-error-primary)}
-      .rg-monitor[data-tone=busy] strong{color:var(--dsw-alias-brand-primary)}
-      .rg-monitor progress{appearance:none;width:76px;height:4px;border:0;border-radius:2px;overflow:hidden;flex:none;background:var(--dsw-alias-bg-layer-2)}
-      .rg-monitor progress::-webkit-progress-bar{background:var(--dsw-alias-bg-layer-2)}
-      .rg-monitor progress::-webkit-progress-value{background:var(--dsw-alias-brand-primary)}
-      .rg-monitor dl{display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,2fr);gap:5px 14px;margin:8px 0;padding:10px 0;border-top:1px solid var(--dsw-alias-border-l1)}
-      .rg-monitor dt,.rg-monitor dd{margin:0;overflow-wrap:anywhere;min-width:0}
-      .rg-monitor dd{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}
-      .rg-monitor .rg-warning{color:var(--dsw-alias-state-error-primary)}
-      @media(max-width:520px){.rg-monitor summary{gap:4px 7px}.rg-monitor progress{width:50px}.rg-monitor dl{grid-template-columns:minmax(100px,1fr) minmax(0,1.4fr)}}
+      .rg-monitor{display:inline-flex;flex:none}
+      .rg-monitor-trigger{display:inline-flex;align-items:center;gap:6px;flex:none;padding:1px 8px;border:0;border-radius:4px;background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:12px;font-weight:400;line-height:20px;white-space:nowrap;cursor:pointer}
+      .rg-monitor-trigger:hover,.rg-monitor-trigger[aria-expanded=true]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}
+      .rg-monitor-trigger:focus-visible,.rg-monitor-close:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
+      .rg-monitor-ring{display:block;flex:none;fill:none;stroke-width:2}
+      .rg-monitor-track{stroke:var(--dsw-alias-border-l3)}
+      .rg-monitor-fill{stroke:currentColor;stroke-linecap:round}
+      .rg-monitor-trigger[data-tone=error] .rg-monitor-fill{stroke:var(--dsw-alias-state-error-primary)}
+      .rg-monitor-trigger[data-tone=busy] .rg-monitor-fill{stroke:var(--dsw-alias-brand-primary)}
+      .rg-monitor-panel{position:fixed;z-index:1100;box-sizing:border-box;width:min(288px,calc(100vw - 24px));padding:12px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-overlay);box-shadow:0 8px 28px var(--dsw-alias-bg-mask-drop,transparent);font-size:12px;line-height:20px;color:var(--dsw-alias-label-secondary);max-height:min(420px,calc(100dvh - 24px));overflow:auto;overscroll-behavior:contain;position-area:none;top:12px;bottom:calc(anchor(top) + 8px);left:anchor(left);right:12px;align-self:end;justify-self:start;height:fit-content;min-height:0;margin:0;position-try-fallbacks:--rg-monitor-fit}
+      .rg-monitor-panel:focus{outline:none}
+      .rg-monitor-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;color:var(--dsw-alias-label-primary)}
+      .rg-monitor-head strong{font-size:13px;font-weight:500}
+      .rg-monitor-close{border:0;background:transparent;color:var(--dsw-alias-label-tertiary);padding:0 4px;font:inherit;font-size:18px;line-height:20px;cursor:pointer;border-radius:4px}
+      .rg-monitor-reading{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;font-variant-numeric:tabular-nums}
+      .rg-monitor-reading strong{font-size:20px;font-weight:500;color:var(--dsw-alias-label-primary)}
+      .rg-monitor-panel dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 12px;margin:0;padding-top:8px;border-top:1px solid var(--dsw-alias-border-l1)}
+      .rg-monitor-panel dt,.rg-monitor-panel dd{margin:0;overflow-wrap:anywhere;min-width:0}
+      .rg-monitor-panel dd{text-align:right;color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}
+      .rg-monitor-panel .rg-warning{color:var(--dsw-alias-state-error-primary)}
+      @position-try --rg-monitor-fit{left:12px;right:12px;justify-self:end}
     `
+
+    function useMonitorWindow(sessionId) {
+      const [open, setOpen] = React.useState(false)
+      const triggerRef = React.useRef(null)
+      const panelRef = React.useRef(null)
+      const anchorName = `--rg-monitor-${React.useId().replace(/[^\w-]/g, '')}`
+      const close = (restoreFocus = false) => {
+        setOpen(false)
+        if (restoreFocus) triggerRef.current?.focus()
+      }
+      React.useEffect(() => { setOpen(false) }, [sessionId])
+      React.useEffect(() => {
+        if (!open) return
+        const doc = triggerRef.current?.ownerDocument
+        if (!doc) return
+        const dismiss = event => {
+          if (!triggerRef.current?.contains(event.target) && !panelRef.current?.contains(event.target)) close()
+        }
+        doc.addEventListener('pointerdown', dismiss, true)
+        panelRef.current?.focus({ preventScroll: true })
+        return () => doc.removeEventListener('pointerdown', dismiss, true)
+      }, [open])
+      return { open, setOpen, triggerRef, panelRef, anchorName, close }
+    }
 
     function CompactionMonitor(props) {
       const { ctx, t, sessionId } = props
+      const Portal = props.useDocumentPortal()
+      const popup = useMonitorWindow(sessionId)
       // The projection is pushed by DSH; the status feed adds live configuration
       // and plugin-attributed outcomes that are not part of the session log.
       const projection = props.useProjection('dshRelayGuardSteps')
@@ -1218,16 +1251,31 @@ window.__ModuleLoader__.load({
       const row = (key, value) => h(React.Fragment, { key }, h('dt', null, t(key)), h('dd', null, value))
       const own = status?.metrics ?? {}
       const attributed = data?.lastCompactionSeq !== null && data?.lastCompactionSeq === own.lastOwnCheckpoint
-      return h('details', { className: 'rg-monitor', 'data-testid': 'relay-compaction-monitor',
-        'data-tone': error || status?.lastError || (enabled && !status?.engineAvailable) ? 'error' : busy ? 'busy' : 'normal' },
+      const percent = enabled && data ? Math.min(100, Math.max(0, Math.round(since / limit * 100))) : null
+      const reading = percent === null ? '—' : `${percent}%`
+      const tone = error || status?.lastError || (enabled && !status?.engineAvailable) ? 'error' : busy ? 'busy' : 'normal'
+      const accessible = `${t('monitor')} · ${label} · ${t('monitorProgress')} ${reading}`
+      const circumference = 2 * Math.PI * 5.5
+      return h('span', { className: 'rg-monitor', 'data-testid': 'relay-compaction-monitor' },
         h('style', null, monitorCSS),
-        h('summary', null,
-          h('strong', null, `${t('monitor')} · ${label}`),
-          data && enabled ? h('span', null, text('monitorSteps', since).replace('{limit}', String(limit))) : null,
-          data && enabled ? h('progress', { max: limit, value: Math.min(since, limit), 'aria-label': t('monitor') }) : null,
-          data ? h('span', null, text('monitorTurns', data.turns)) : null,
-          status ? h('span', null, text('monitorOwn', own.succeeded ?? 0)) : null),
-        data ? h('dl', null,
+        h('button', { type: 'button', ref: popup.triggerRef, className: 'rg-monitor-trigger',
+          style: { anchorName: popup.anchorName }, 'data-tone': tone,
+          'aria-label': accessible, title: accessible, 'aria-haspopup': 'dialog', 'aria-expanded': popup.open,
+          onClick: () => popup.setOpen(!popup.open) },
+          h('span', null, t('monitor')),
+          h('svg', { className: 'rg-monitor-ring', viewBox: '0 0 14 14', width: 14, height: 14, 'aria-hidden': true },
+            h('circle', { className: 'rg-monitor-track', cx: 7, cy: 7, r: 5.5 }),
+            h('circle', { className: 'rg-monitor-fill', cx: 7, cy: 7, r: 5.5, transform: 'rotate(-90 7 7)',
+              strokeDasharray: `${circumference * (percent ?? 0) / 100} ${circumference}` }))),
+        popup.open ? h(Portal, { onKeyDown: event => { if (event.key === 'Escape') popup.close(true) } },
+          h('section', { ref: popup.panelRef, className: 'rg-monitor-panel', tabIndex: -1,
+            role: 'dialog', 'aria-label': t('monitor'), style: { positionAnchor: popup.anchorName } },
+          h('div', { className: 'rg-monitor-head' }, h('strong', null, t('monitor')),
+            h('button', { type: 'button', className: 'rg-monitor-close', 'aria-label': t('monitorClose'),
+              onClick: () => popup.close(true) }, '×')),
+          h('div', { className: 'rg-monitor-reading' }, h('span', null, t('monitorProgress')), h('strong', null, reading)),
+          data ? h('dl', null,
+          row('monitorState', label),
           row('monitorTotal', data.completedSteps), row('monitorTurn', data.turnSteps),
           row('monitorEnded', data.endedTurns),
           row('monitorInterval', enabled ? `${since} / ${limit}` : t('monitorOff')),
@@ -1239,7 +1287,7 @@ window.__ModuleLoader__.load({
           row('monitorOutcome', t(outcome[status.lastOutcome] ?? 'outcomeWaiting')),
           own.trackingSince ? row('monitorTracking', new Date(own.trackingSince).toLocaleString()) : null,
           status.lastError ? row('monitorError', status.lastError) : null,
-          own.storageError ? h('dd', { className: 'rg-warning' }, t('monitorStorage')) : null) : null)
+          own.storageError ? row('monitorStorage', '⚠') : null) : h('p', null, label))) : null)
     }
 
     return {
