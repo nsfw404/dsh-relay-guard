@@ -43,12 +43,18 @@ The bundle exposes these tools for reading real provider catalogs and queueing s
 
 ### Step compaction
 
-For relays with a hard model-step budget, configure “compact every N steps” per provider. Before the next model step, the bundle calls DSH's native `compaction` service and keeps the latest reply together with its tool results.
+For relays with a hard model-step budget, configure “compact every N steps” per provider. During a turn, the bundle calls native `compactRegion` before the next model step, keeping the latest complete reply and its tool results. When a task finishes normally and becomes idle, it calls the same `compactNow` capability as `/compact`.
 
 - Compaction is enabled by default, but `stepLimitsJson` defaults to `{}`, so no provider has a threshold by default.
+- Only closed steps with a complete assistant reply count. Failed attempts, unfinished replies, and inherited parent history do not count separately. The counters replay from the session log after reload. The interval starts at the last native summary checkpoint that actually replaced history, or at the session's own beginning if it has never compacted.
+- Native checkpoints from manual, system, and other plugin compactions all reset the interval. An active compaction lock prevents duplicate calls. The engine is resolved from the conversation's Agent preset first; an inactive root configuration row alone does not establish support for a conversation.
+- `relay_guard_steps` reports `engineAvailable`, `activeCompaction`, `lastCompactionSeq`, `lastOutcome`, and `lastError` to distinguish a missing engine, insufficient history, failure, and a landed replacement. Missing engines and failed calls are logged too.
 - The `relay_guard_steps` tool accepts `status`, `set`, and `off`. The chat command accepts `/relayguard 100`, `/relayguard status`, and `/relayguard off`.
 - `off` sets the current conversation override to `0`, disabling compaction for that conversation. It does not restore the provider threshold. Conversation overrides are in memory and disappear when the bundle reloads.
 - Compaction can be skipped or delayed when the history is too short, the compaction service is unavailable, or another compaction is already running. It cannot guarantee that a relay's hard step limit will never be reached.
+- After a reload, an aggregate provider cannot recover the exact upstream route from the assistant message. It conservatively falls back to the smallest positive configured threshold among selected relays; before reload it uses the actual upstream route. A step policy cannot guarantee avoidance of a provider's own session limits.
+
+Step accounting, session-log recovery, and the running/idle entry points were informed by [HolynnChen/dsh-step-compact](https://github.com/HolynnChen/dsh-step-compact) 1.7.1. dsh-relay-guard retains its provider-level thresholds and does not reproduce that project's conversation panel, four scheduling modes, or backup summary model.
 
 ### Model aggregation
 
@@ -59,6 +65,7 @@ When enabled, the bundle registers a virtual provider named `relay` by default. 
 - The aggregate reports the smallest known context window among its routes and the union of their reasoning efforts.
 - Requests rank candidate routes by live load and prefer routes that have not failed within the last `60` seconds. If every route is cooling down, they are still eligible. Each request tries at most the first four candidates, and it does not switch routes automatically after content has been emitted.
 - Selected routes still pass through the provider concurrency gate and may wait for a free slot.
+- The aggregate adapter implements DSH's image-pricing interface so native token measurement and compaction can process aggregate history without throwing. The virtual provider leaves image pricing unspecified because routes may have different prices.
 
 ## Installation
 
@@ -136,7 +143,7 @@ Do not replace these runtime identifiers with the repository name manually. Exis
 - The request gate covers every provider-backed `llm/stream` request, including title generation and compaction requests.
 - Retries, continuations, and compaction make additional model calls and consume quota.
 - Provider request counts and pooled child-window counts are independent. The same configured number is not a combined total-slot limit.
-- Subagent queues, task state, recovery counters, step counters, and conversation overrides are in memory.
+- Subagent queues, task state, recovery counters, and conversation overrides are in memory. Step counts and the last summary position replay through a DSH session-log projection.
 - Aggregation matches exact model ids, not display names. Its minimum-context policy can make the aggregate more conservative than one of its routes.
 - Route switching only happens before output is emitted; after output starts, the current request's recovery path handles the failure.
 - Step compaction runs at step boundaries and may be skipped or delayed when history is short or the service fails.
@@ -154,6 +161,8 @@ After changing the plugin, check the Host and Client entry points, then pack and
 ```bash
 node --check index.js
 node --check client.js
+node --test test/step-compaction.test.js
+DSH_INSTALL_DIR=/path/to/installed/dsh node --test test/native-compaction.test.js
 ```
 
 Changes to retry behavior, concurrency scheduling, or aggregate routing should also be exercised against an actual provider or a controlled mock adapter.
