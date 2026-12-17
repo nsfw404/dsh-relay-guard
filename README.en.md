@@ -19,7 +19,7 @@
 ### Retry and failed-turn continuation
 
 - DSH's existing request recovery policies run first. dsh-relay-guard takes over only when downstream policies do not retry the failure.
-- Takeover retries use a transient-code allowlist by default. It covers errors such as rate limits, server failures, timeouts, transport failures, early stream closure, empty or malformed responses, `HTTP_429`, and `HTTP_5xx`.
+- Takeover retries use a transient-code allowlist by default. It covers errors such as rate limits, server failures, timeouts, transport failures, early stream closure, empty or malformed responses, `HTTP_429`, and `HTTP_5xx`. If a relay serializes an object error as `[object Object]`, the plugin also treats it as retryable.
 - The default delay is a random `50–80` seconds. Both the delay range and the maximum number of attempts are configurable; `0` means unlimited attempts.
 - `retryAllCodes` bypasses the allowlist for relays that report unusual codes. Cancellation and abort operations are never retried automatically.
 - A turn that still ends in an error can use DSH's native Continue flow. The plugin sends the same empty `retry` message as the native button; it does not insert a prose instruction such as “continue”.

@@ -93,6 +93,18 @@ const DEFAULT_RETRY_CODES = Object.freeze([
 ])
 const DEFAULT_RETRY_CODES_JSON = JSON.stringify(DEFAULT_RETRY_CODES)
 
+export function isRetryableFailure(code, message, options = {}) {
+  if (code === 'ABORTED' || code === 'CANCELLED') return false
+  if (options.retryAll === true) return true
+  // Some relays serialize an object error as this generic string instead of
+  // providing a useful code. Treat it as transient so recovery can take over.
+  if (message === '[object Object]' || code === '[object Object]') return true
+  const normalized = typeof code === 'string' && code !== '' ? code : 'UNKNOWN'
+  const codes = options.codes ?? DEFAULT_RETRY_CODES
+  if (typeof codes.has === 'function' ? codes.has(normalized) : codes.includes(normalized)) return true
+  return /^HTTP_5\d\d$/.test(normalized) || normalized === 'HTTP_429'
+}
+
 export const Config = Schema === undefined ? undefined : Schema.object({
   /** Provider route -> maximum concurrent requests (JSON object, 0/absent = unlimited). */
   limitsJson: Schema.string().default(LIMITS_EMPTY).volatile(),
@@ -284,14 +296,6 @@ export function apply(ctx, rawConfig = {}) {
       // Fall through to the defaults.
     }
     return new Set(DEFAULT_RETRY_CODES)
-  }
-
-  function retryableFailure(code) {
-    if (code === 'ABORTED' || code === 'CANCELLED') return false
-    if (retryAllCodes.get() === true) return true
-    const normalized = typeof code === 'string' && code !== '' ? code : 'UNKNOWN'
-    if (retryCodeSet().has(normalized)) return true
-    return /^HTTP_5\d\d$/.test(normalized) || normalized === 'HTTP_429'
   }
 
   // ---------------------------------------------------------------------------
@@ -516,7 +520,10 @@ export function apply(ctx, rawConfig = {}) {
     if (downstream?.kind === 'retry') return downstream
     if (retryEnabled.get() !== true) return downstream
     if (lifetime.signal.aborted || payload.signal.aborted) return downstream
-    if (!retryableFailure(payload.failure?.code)) {
+    if (!isRetryableFailure(payload.failure?.code, payload.failure?.message, {
+      retryAll: retryAllCodes.get() === true,
+      codes: retryCodeSet(),
+    })) {
       ctx.logger.info(
         'relay-guard: %s/%s failure code %s is outside the retry whitelist; leaving it terminal',
         payload.agent.id, payload.provider, payload.failure?.code ?? 'UNKNOWN',
