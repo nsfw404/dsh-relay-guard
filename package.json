@@ -1,0 +1,43 @@
+{
+  "name": "@local/dsh-relay-guard",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Provider concurrency gates, retry/continue recovery, step compaction, a provider-aware subagent pool, and user-selectable model aggregation for relay providers",
+  "icon": "./icon.svg",
+  "engines": {
+    "dsh": "^0.3.0-rc.2"
+  },
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "vendor/*.mjs",
+    "vendor/LICENSE-*",
+    "README.md",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-api-remotes"
+      ]
+    }
+  }
+}

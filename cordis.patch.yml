@@ -1,0 +1,3 @@
+- insert:
+    - id: relay-guard
+      name: '@local/dsh-relay-guard'
