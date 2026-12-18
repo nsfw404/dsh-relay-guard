@@ -214,11 +214,12 @@ test('settings expose labeled sections, responsive provider columns and independ
   for (const language of ['zh', 'en']) {
     const { markup, inputs, buttons } = renderSettings({ catalog, language })
     for (const id of ['limits', 'fallback', 'aggregate', 'retry']) {
-      assert.ok(markup.includes(`href="#rg-${id}"`))
       assert.ok(markup.includes(`id="rg-${id}"`))
     }
+    assert.ok(!markup.includes('class="rg-nav"'))
+    assert.ok(!markup.includes('class="rg-section-icon"'))
     assert.match(markup, /class="rg-limit-row"/)
-    assert.match(markup, /@container rg-settings \(max-width:620px\)/)
+    assert.match(markup, /@container rg-settings \(max-width:720px\)/)
     assert.match(markup, /@media\(prefers-reduced-motion:reduce\)/)
     assert.equal((markup.match(/class="rg-recovery"/g) ?? []).length, 2)
     assert.ok(inputs.every(input => typeof input['aria-label'] === 'string' && input['aria-label'].length > 0))

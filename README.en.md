@@ -105,7 +105,7 @@ Open **Settings → Relay guard** to configure:
 
 Numeric fields save on blur or Enter. Switches and selections save immediately. Settings are written to dsh-relay-guard's own profile configuration and do not modify provider profiles.
 
-Section links help navigate the settings page. Provider limits align in columns on wide screens and use labeled fields on narrow screens. Aggregation has separate relay and model selection lists with selection counts; “Select filtered / Clear filtered” only affect matching models. Catalog loading, partial failures, no matches, and save status have explicit feedback, while saved selections that are temporarily unavailable remain intact. The compact composer monitor groups progress, activity, and compaction history, with engine and attribution information under “More details”.
+The settings page follows the host's single-column section layout. Provider limits align in columns on wide screens and use labeled fields on narrow screens. Aggregation has separate relay and model selection lists with selection counts; “Select filtered / Clear filtered” only affect matching models. Catalog loading, partial failures, no matches, and save status have explicit feedback, while saved selections that are temporarily unavailable remain intact. The compact composer monitor groups progress, activity, and compaction history, with engine and attribution information under “More details”.
 
 See the table below for advanced fields such as the virtual provider id, custom retry-code allowlist, and pool defaults; not all of them have dedicated UI controls. `poolProvider`, `poolDefaultProvider`, `poolDefaultModel`, and `aggregateProvider` are read when the plugin loads, so changes to them require a plugin reload.
 

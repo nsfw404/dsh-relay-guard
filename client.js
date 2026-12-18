@@ -218,14 +218,14 @@ window.__ModuleLoader__.load({
     }
 
     const styles = {
-      page: { display: 'grid', gap: 20, padding: '8px 0 48px', maxWidth: 960, width: '100%', minWidth: 0, color: 'var(--dsw-alias-label-primary)' },
+      page: { display: 'grid', gap: 0, padding: '0 0 40px', maxWidth: 760, width: '100%', minWidth: 0, color: 'var(--dsw-alias-label-primary)' },
       hero: {
         display: 'flex',
         alignItems: 'flex-start',
         justifyContent: 'space-between',
         gap: 16,
         flexWrap: 'wrap',
-        padding: '8px 0 4px',
+        padding: '0 0 20px',
       },
       heroMain: { display: 'flex', alignItems: 'flex-start', gap: 12, minWidth: 0, flex: '1 1 420px' },
       heroIcon: {
@@ -239,16 +239,17 @@ window.__ModuleLoader__.load({
         background: 'var(--dsw-alias-bg-layer-2)',
         border: '0.5px solid var(--dsw-alias-border-l2)',
       },
-      heroTitle: { margin: 0, fontSize: 20, fontWeight: 600, lineHeight: '28px', color: 'var(--dsw-alias-label-primary)' },
+      heroTitle: { margin: 0, fontSize: 18, fontWeight: 600, lineHeight: '24px', color: 'var(--dsw-alias-label-primary)' },
       heroIntro: { margin: 0, fontSize: 13, lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)' },
       card: {
         display: 'grid',
-        gap: 20,
+        gap: 16,
         minWidth: 0,
-        padding: 24,
-        border: '1px solid var(--dsw-alias-border-l1)',
-        borderRadius: 16,
-        background: 'var(--dsw-alias-bg-layer-1)',
+        padding: '22px 0',
+        border: 0,
+        borderTop: '1px solid var(--dsw-alias-border-l1)',
+        borderRadius: 0,
+        background: 'transparent',
       },
       cardHead: { display: 'grid', gap: 6, minWidth: 0 },
       title: { margin: 0, fontSize: 15, fontWeight: 600, lineHeight: '22px', color: 'var(--dsw-alias-label-primary)' },
@@ -279,14 +280,14 @@ window.__ModuleLoader__.load({
       inlineField: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 },
       input: {
         width: 96,
-        height: 36,
+        height: 32,
         boxSizing: 'border-box',
         padding: '0 10px',
         fontSize: 13,
         color: 'var(--dsw-alias-label-primary)',
         background: 'var(--dsw-alias-bg-layer-1)',
         border: '1px solid var(--dsw-alias-border-l3)',
-        borderRadius: 8,
+        borderRadius: 6,
         fontVariantNumeric: 'tabular-nums',
       },
       inputWide: { width: '100%', maxWidth: 320 },
@@ -307,9 +308,9 @@ window.__ModuleLoader__.load({
         display: 'inline-flex',
         alignItems: 'center',
         gap: 7,
-        padding: '10px 12px',
-        borderRadius: 10,
-        minHeight: 44,
+        padding: '7px 10px',
+        borderRadius: 7,
+        minHeight: 36,
         minWidth: 0,
         maxWidth: '100%',
         textAlign: 'start',
@@ -348,7 +349,7 @@ window.__ModuleLoader__.load({
         background: 'transparent',
         color: 'var(--dsw-alias-label-primary)',
         borderRadius: 'var(--dsw-radius-md, 8px)',
-        minHeight: 36,
+        minHeight: 32,
         padding: '0 10px',
         fontSize: 12,
         lineHeight: '18px',
@@ -362,15 +363,15 @@ window.__ModuleLoader__.load({
         fontSize: 12,
         lineHeight: '18px',
         cursor: 'pointer',
-        padding: '8px',
-        minHeight: 36,
+        padding: '4px 6px',
+        minHeight: 28,
         borderRadius: 6,
         fontFamily: 'inherit',
       },
       modelBox: {
         display: 'grid',
-        gap: 6,
-        padding: 4,
+        gap: 2,
+        padding: 0,
         alignContent: 'start',
         maxHeight: 360,
         overflow: 'auto',
@@ -381,7 +382,7 @@ window.__ModuleLoader__.load({
         display: 'inline-flex',
         alignItems: 'center',
         gap: 6,
-        padding: '3px 10px',
+        padding: '2px 8px',
         borderRadius: 999,
         fontSize: 12,
         lineHeight: '18px',
@@ -403,11 +404,9 @@ window.__ModuleLoader__.load({
       injected: {
         display: 'grid',
         gap: 10,
-        marginTop: 6,
-        padding: '10px 12px',
-        border: '0.5px solid var(--dsw-alias-border-l2)',
-        borderRadius: 'var(--dsw-radius-lg, 12px)',
-        background: 'var(--dsw-alias-bg-layer-1)',
+        marginTop: 8,
+        padding: '10px 0 0',
+        borderTop: '1px solid var(--dsw-alias-border-l2)',
       },
       injectedHead: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' },
       injectedTitle: {
@@ -439,13 +438,11 @@ window.__ModuleLoader__.load({
       .rg-ui button,.rg-ui input,.rg-ui select{font-family:inherit}
       .rg-ui :is(button,input,select,a):focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:3px}
       .rg-ui button:disabled,.rg-ui input:disabled,.rg-ui select:disabled{opacity:.5;cursor:default}
-      .rg-config-fields{display:grid;gap:20px;min-width:0;margin:0;padding:0;border:0}
-      .rg-card{scroll-margin-top:72px}
+      .rg-config-fields{display:grid;gap:0;min-width:0;margin:0;padding:0;border:0}
+      .rg-card{scroll-margin-top:24px}
       .rg-card:focus{outline:none}
       .rg-card-heading{display:flex;align-items:flex-start;gap:12px;min-width:0}
       .rg-section-icon{display:grid;place-items:center;flex:none;width:32px;height:32px;border:1px solid var(--dsw-alias-border-l1);border-radius:9px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary)}
-      .rg-nav{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:2px}
-      .rg-nav a{display:inline-flex;align-items:center;min-height:36px;padding:6px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;color:var(--dsw-alias-label-secondary);font-size:12px;text-decoration:none;background:var(--dsw-alias-bg-layer-1)}
       .rg-summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;line-height:20px;color:var(--dsw-alias-label-secondary)}
       .rg-dot{width:6px;height:6px;flex:none;border-radius:50%;background:var(--dsw-alias-state-success-primary)}
       .rg-switch{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:8px;background:transparent;cursor:pointer}
@@ -453,29 +450,30 @@ window.__ModuleLoader__.load({
       .rg-switch-thumb{display:block;width:16px;height:16px;border-radius:50%;background:var(--dsw-alias-switch-thumb,var(--dsw-alias-label-secondary));transition:transform 120ms ease;corner-shape:round}
       .rg-switch[aria-checked=true] .rg-switch-track{background:var(--dsw-alias-brand-primary)}
       .rg-switch[aria-checked=true] .rg-switch-thumb{background:var(--dsw-alias-label-primary-foreground);transform:translateX(16px)}
-      .rg-banner{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:12px 14px;border-radius:10px;background:var(--dsw-alias-bg-layer-2);font-size:12px;line-height:20px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;min-width:0}
+      .rg-banner{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:4px 0;font-size:12px;line-height:20px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;min-width:0}
       .rg-banner[data-tone=error]{color:var(--dsw-alias-state-error-primary)}
       .rg-busy{height:3px;width:100%;overflow:hidden;border-radius:4px;background:var(--dsw-alias-bg-skeleton)}
       .rg-busy:before{content:'';display:block;width:35%;height:100%;border-radius:inherit;background:var(--dsw-alias-brand-primary);animation:rg-loading 1.5s ease-in-out infinite alternate}
       @keyframes rg-loading{to{transform:translateX(185%)}}
       .rg-table-head{display:grid;grid-template-columns:minmax(120px,1.2fr) repeat(2,minmax(0,1fr));gap:12px;padding:10px 0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}
       .rg-mobile-label{display:none}
-      .rg-selector-grid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:16px;min-width:0}
-      .rg-selector{display:flex;flex-direction:column;gap:12px;min-width:0;padding:16px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px}
-      .rg-selector-list{display:grid;gap:6px;align-content:start;max-height:360px;overflow:auto;overscroll-behavior:contain;padding:4px;min-width:0}
+      .rg-selector-grid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);align-items:start;gap:24px;min-width:0}
+      .rg-selector{display:flex;flex-direction:column;gap:12px;min-width:0;padding:0}
+      .rg-selector + .rg-selector{border-inline-start:1px solid var(--dsw-alias-border-l1);padding-inline-start:24px}
+      .rg-selector-list{display:grid;gap:4px;align-content:start;max-height:240px;overflow:auto;overscroll-behavior:contain;padding:0;min-width:0}
       .rg-selector .rg-chip{width:100%;border-color:transparent;border-radius:8px}
       .rg-chip[aria-checked=true]{background:var(--dsw-alias-bg-multi-select);border-color:var(--dsw-alias-state-business-primary)}
       .rg-chip-label{min-width:0;overflow-wrap:anywhere;line-height:19px}
       .rg-chip-check{flex:none}
-      .rg-empty{display:grid;place-items:center;gap:8px;min-height:108px;padding:20px;text-align:center;border:1px dashed var(--dsw-alias-border-l2);border-radius:10px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:20px}
-      .rg-recovery{display:grid;gap:14px;padding:16px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;min-width:0}
+      .rg-empty{display:grid;place-items:center;gap:8px;min-height:64px;padding:12px;text-align:center;border:1px dashed var(--dsw-alias-border-l2);border-radius:6px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:20px}
+      .rg-recovery-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:28px;min-width:0}
+      .rg-recovery{display:grid;gap:14px;min-width:0}
       .rg-recovery h4{margin:0;font-size:13px;line-height:20px;font-weight:600}
       .rg-save-note{min-height:24px;max-width:100%;overflow-wrap:anywhere}
-      .rg-savebar{position:sticky;top:8px;z-index:2;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;min-height:40px;padding:8px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-overlay);box-shadow:0 2px 8px var(--dsw-alias-bg-mask-drop)}
-      @media(hover:hover){.rg-ui button:not(:disabled):hover,.rg-nav a:hover{background:var(--dsw-alias-interactive-bg-hover)}.rg-ui input:hover,.rg-ui select:hover{border-color:var(--dsw-alias-border-l4)}}
-      @container rg-settings (max-width:620px){.rg-selector-grid{grid-template-columns:minmax(0,1fr)}.rg-limit-row{grid-template-columns:repeat(2,minmax(0,1fr))!important}.rg-limit-row> :first-child{grid-column:1/-1}.rg-table-head{display:none}.rg-mobile-label{display:block}.rg-card{padding:16px!important}}
-      @media(max-width:640px){.rg-selector-grid{grid-template-columns:minmax(0,1fr)}.rg-limit-row{grid-template-columns:repeat(2,minmax(0,1fr))!important}.rg-limit-row> :first-child{grid-column:1/-1}.rg-table-head{display:none}.rg-mobile-label{display:block}.rg-card{padding:16px!important}}
-      @media(pointer:coarse){.rg-ui input,.rg-ui select{font-size:16px!important;min-height:44px}.rg-ui button:not(.rg-switch),.rg-nav a{min-height:44px}}
+      .rg-savebar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;min-height:32px;padding:4px 0;border-bottom:1px solid var(--dsw-alias-border-l1)}
+      @media(hover:hover){.rg-ui button:not(:disabled):hover{background:var(--dsw-alias-interactive-bg-hover)}.rg-ui input:hover,.rg-ui select:hover{border-color:var(--dsw-alias-border-l4)}}
+      @container rg-settings (max-width:720px){.rg-selector-grid,.rg-recovery-grid{grid-template-columns:minmax(0,1fr)}.rg-selector + .rg-selector{border-inline-start:0;border-top:1px solid var(--dsw-alias-border-l1);padding-inline-start:0;padding-top:18px}.rg-recovery + .rg-recovery{border-top:1px solid var(--dsw-alias-border-l1);padding-top:18px}.rg-limit-row{grid-template-columns:repeat(2,minmax(0,1fr))!important}.rg-limit-row> :first-child{grid-column:1/-1}.rg-table-head{display:none}.rg-mobile-label{display:block}}
+      @media(pointer:coarse){.rg-ui input,.rg-ui select{font-size:16px!important;min-height:44px}.rg-ui button:not(.rg-switch){min-height:44px}}
       @media(prefers-reduced-motion:reduce){.rg-ui *{animation:none!important;transition:none!important}}
     `
 
@@ -752,12 +750,11 @@ window.__ModuleLoader__.load({
     }
 
     function Card(props) {
-      const { title, hint, children, right, id, icon = 'settings' } = props
+      const { title, hint, children, right, id } = props
       const headingId = React.useId()
       return h('section', { id, tabIndex: -1, className: 'rg-card', style: styles.card, 'aria-labelledby': headingId },
         h('div', { style: styles.between },
           h('div', { className: 'rg-card-heading', style: { flex: '1 1 280px' } },
-            h('span', { className: 'rg-section-icon' }, h(SectionIcon, { kind: icon })),
             h('div', { style: styles.cardHead },
               h('h3', { id: headingId, style: styles.title }, title),
               hint ? h('p', { style: styles.hint }, hint) : null,
@@ -984,22 +981,12 @@ window.__ModuleLoader__.load({
         h('style', null, uiCSS),
         h('div', { style: styles.hero },
           h('div', { style: styles.heroMain },
-            h('span', { style: styles.heroIcon }, h(ShieldIcon, { size: 22 })),
             h('div', { style: styles.cardHead },
               h('h2', { style: styles.heroTitle }, t('title')),
               h('p', { style: styles.heroIntro }, t('intro')),
             ),
           ),
         ),
-        h('nav', { className: 'rg-nav', 'aria-label': t('settingsNav') },
-          [['limits', 'limitsTitle'], ['fallback', 'fallbackTitle'], ['aggregate', 'aggregateTitle'], ['retry', 'retryTitle']]
-            .map(([id, key]) => h('a', { key: id, href: `#rg-${id}`, onClick: event => {
-              const section = event.currentTarget.ownerDocument.getElementById(`rg-${id}`)
-              if (!section) return
-              event.preventDefault()
-              section.scrollIntoView({ block: 'start' })
-              section.focus({ preventScroll: true })
-            } }, t(key)))),
         h('div', { className: 'rg-savebar' },
           h('span', { className: 'rg-summary' }, h('span', { className: 'rg-dot', 'aria-hidden': true }), t('instantSave')),
           h(Note, { note, t })),
@@ -1191,82 +1178,63 @@ window.__ModuleLoader__.load({
           title: t('retryTitle'),
           hint: t('retryHint'),
         },
-          h('div', { className: 'rg-banner' }, t('recoveryFlow')),
-          h('div', { className: 'rg-recovery' },
-          h('h4', null, t('retryPolicy')),
-          h(SwitchRow, {
-            label: t('retryEnabled'),
-            checked: retryEnabled === true,
-            onChange: value => { void write([{ op: 'set', path: ['retryEnabled'], value }]) },
-          }),
-          h('div', { style: styles.grid },
-            h('label', { style: styles.label },
-              h('span', { style: styles.fieldLabel }, t('minGap')),
-              h(NumberField, {
-                value: secondsOf(retryMin),
-                max: 1800,
-                suffix: t('seconds'),
-                ariaLabel: t('minGap'),
-                onCommit: value => write([{ op: 'set', path: ['retryMinDelayMs'], value: value === undefined ? 50000 : msOf(value) }], t('minGap')),
+          h('p', { style: styles.hint }, t('recoveryFlow')),
+          h('div', { className: 'rg-recovery-grid' },
+            h('div', { className: 'rg-recovery' },
+              h('h4', null, t('retryPolicy')),
+              h(SwitchRow, {
+                label: t('retryEnabled'),
+                checked: retryEnabled === true,
+                onChange: value => { void write([{ op: 'set', path: ['retryEnabled'], value }]) },
+              }),
+              h('div', { style: styles.grid },
+                h('label', { style: styles.label },
+                  h('span', { style: styles.fieldLabel }, t('minGap')),
+                  h(NumberField, {
+                    value: secondsOf(retryMin), max: 1800, suffix: t('seconds'), ariaLabel: t('minGap'),
+                    onCommit: value => write([{ op: 'set', path: ['retryMinDelayMs'], value: value === undefined ? 50000 : msOf(value) }], t('minGap')),
+                  }),
+                ),
+                h('label', { style: styles.label },
+                  h('span', { style: styles.fieldLabel }, t('maxGap')),
+                  h(NumberField, {
+                    value: secondsOf(retryMax), max: 1800, suffix: t('seconds'), ariaLabel: t('maxGap'),
+                    onCommit: value => write([{ op: 'set', path: ['retryMaxDelayMs'], value: value === undefined ? 80000 : msOf(value) }], t('maxGap')),
+                  }),
+                ),
+                h('label', { style: styles.label },
+                  h('span', { style: styles.fieldLabel }, t('maxRetries')),
+                  h(NumberField, {
+                    value: retryAttempts, max: 10000, ariaLabel: t('maxRetries'),
+                    onCommit: value => write([{ op: 'set', path: ['retryMaxAttempts'], value: value ?? 0 }], t('maxRetries')),
+                  }),
+                  h('span', { style: styles.hint }, t('zeroUnlimited')),
+                ),
+              ),
+              h(SwitchRow, {
+                label: t('retryAllCodes'), hint: t('retryAllHint'), checked: retryAllCodes === true,
+                onChange: value => { void write([{ op: 'set', path: ['retryAllCodes'], value }]) },
               }),
             ),
-            h('label', { style: styles.label },
-              h('span', { style: styles.fieldLabel }, t('maxGap')),
-              h(NumberField, {
-                value: secondsOf(retryMax),
-                max: 1800,
-                suffix: t('seconds'),
-                ariaLabel: t('maxGap'),
-                onCommit: value => write([{ op: 'set', path: ['retryMaxDelayMs'], value: value === undefined ? 80000 : msOf(value) }], t('maxGap')),
+            h('div', { className: 'rg-recovery' },
+              h('h4', null, t('continuePolicy')),
+              h(SwitchRow, {
+                label: t('continueEnabled'), checked: continueEnabled === true,
+                onChange: value => { void write([{ op: 'set', path: ['continueEnabled'], value }]) },
               }),
-            ),
-            h('label', { style: styles.label },
-              h('span', { style: styles.fieldLabel }, t('maxRetries')),
-              h(NumberField, {
-                value: retryAttempts,
-                max: 10000,
-                ariaLabel: t('maxRetries'),
-                onCommit: value => write([{ op: 'set', path: ['retryMaxAttempts'], value: value ?? 0 }], t('maxRetries')),
-              }),
-              h('span', { style: styles.hint }, t('zeroUnlimited')),
+              h('label', { style: { ...styles.label, maxWidth: 220 } },
+                h('span', { style: styles.fieldLabel }, t('continueMax')),
+                h(NumberField, {
+                  value: continueAttempts, max: 10000, ariaLabel: t('continueMax'),
+                  onCommit: value => write([{ op: 'set', path: ['continueMaxAttempts'], value: value ?? 0 }], t('continueMax')),
+                }),
+                h('span', { style: styles.hint }, t('zeroUnlimited')),
+              ),
             ),
           ),
-          h('hr', { style: styles.divider }),
-          h(SwitchRow, {
-            label: t('retryAllCodes'),
-            hint: t('retryAllHint'),
-            checked: retryAllCodes === true,
-            onChange: value => { void write([{ op: 'set', path: ['retryAllCodes'], value }]) },
-          }),
           h('p', { style: styles.hint }, t('sharedDelay')),
-          ),
-          h('div', { className: 'rg-recovery' },
-          h('h4', null, t('continuePolicy')),
-          h(SwitchRow, {
-            label: t('continueEnabled'),
-            checked: continueEnabled === true,
-            onChange: value => { void write([{ op: 'set', path: ['continueEnabled'], value }]) },
-          }),
-          h('label', { style: { ...styles.label, maxWidth: 220 } },
-            h('span', { style: styles.fieldLabel }, t('continueMax')),
-            h(NumberField, {
-              value: continueAttempts,
-              max: 10000,
-              ariaLabel: t('continueMax'),
-              onCommit: value => write([{ op: 'set', path: ['continueMaxAttempts'], value: value ?? 0 }], t('continueMax')),
-            }),
-            h('span', { style: styles.hint }, t('zeroUnlimited')),
-          ),
-          ),
         ),
 
-        h(Card, { icon: 'pool', title: t('poolTitle'), hint: t('poolHint') },
-          h('div', { style: styles.chips },
-            ['relay_guard_run', 'relay_guard_status', 'relay_guard_models', 'relay_guard_task'].map(name => (
-              h('code', { key: name, style: styles.tool }, name)
-            )),
-          ),
-        ),
         ),
       )
     }
