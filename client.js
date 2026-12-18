@@ -34,6 +34,12 @@ window.__ModuleLoader__.load({
       stepValue: 'Every {n} steps',
       off: 'Off',
       compactionEnabled: 'Enable step compaction',
+      fallbackTitle: 'Fallback compaction model',
+      fallbackHint: 'If the current model cannot compact the conversation, retry with this model. Leave disabled to use only the current model.',
+      fallbackModel: 'Fallback model',
+      fallbackDisabled: 'Not enabled',
+      fallbackLoading: 'Loading models…',
+      fallbackUnavailable: 'The saved provider/model is not currently listed. Your selection is preserved.',
       noProviders: 'No providers found yet. Add a relay on the Models page, then come back here.',
       loadFailed: 'Could not read provider catalogs',
       retryLoad: 'Retry',
@@ -93,6 +99,8 @@ window.__ModuleLoader__.load({
       outcomeUnchanged: 'No history replacement', outcomeRunning: 'Another compaction is running',
       outcomeWaiting: 'Waiting for threshold', monitorUnavailable: 'Session not active',
       monitorProgress: 'Step interval used', monitorState: 'Status', monitorClose: 'Close',
+      monitorFallback: 'Fallback model', monitorUsedFallback: 'Latest attempt used fallback',
+      yes: 'Yes', no: 'No',
     }
 
     const ZH = {
@@ -112,6 +120,12 @@ window.__ModuleLoader__.load({
       stepValue: '每 {n} 步',
       off: '关闭',
       compactionEnabled: '启用按步压缩',
+      fallbackTitle: '备用压缩模型',
+      fallbackHint: '当前模型无法压缩对话时，使用此模型重试。未启用时仅使用当前模型。',
+      fallbackModel: '备用模型',
+      fallbackDisabled: '未启用',
+      fallbackLoading: '正在加载模型…',
+      fallbackUnavailable: '已保存的供应商 / 模型当前未列出，原选择已保留。',
       noProviders: '还没有发现供应商。请先在“模型”页添加中转站，然后回到这里。',
       loadFailed: '读取供应商模型列表失败',
       retryLoad: '重试',
@@ -170,6 +184,8 @@ window.__ModuleLoader__.load({
       outcomeUnchanged: '历史未替换', outcomeRunning: '已有压缩正在进行',
       outcomeWaiting: '等待阈值', monitorUnavailable: '会话尚未激活',
       monitorProgress: '步数间隔已用', monitorState: '当前状态', monitorClose: '关闭',
+      monitorFallback: '备用压缩模型', monitorUsedFallback: '最近尝试使用备用模型',
+      yes: '是', no: '否',
     }
 
     const styles = {
@@ -697,6 +713,53 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function CompactionFallbackCard({ config, ctx, t, catalogState }) {
+      const provider = useField(config, 'compactionFallbackProvider') ?? ''
+      const model = useField(config, 'compactionFallbackModel') ?? ''
+      const [note, setNote] = React.useState(undefined)
+      const [saving, setSaving] = React.useState(false)
+      const write = useWriter(ctx, setNote)
+      const selected = provider !== '' || model !== ''
+      const value = selected ? JSON.stringify([provider, model]) : ''
+      const groups = catalogState.groups
+      const listed = groups.some(group => group.id === provider && Array.isArray(group.models)
+        && group.models.some(item => item.id === model))
+      const loading = catalogState.status === 'loading' || catalogState.status === 'refreshing'
+      const commit = async event => {
+        const pair = event.target.value === '' ? ['', ''] : JSON.parse(event.target.value)
+        setSaving(true)
+        try {
+          await write([
+            { op: 'set', path: ['compactionFallbackProvider'], value: pair[0] },
+            { op: 'set', path: ['compactionFallbackModel'], value: pair[1] },
+          ])
+        } finally { setSaving(false) }
+      }
+      return h(Card, { title: t('fallbackTitle'), hint: t('fallbackHint'), right: h(Note, { note, t }) },
+        h('label', { style: styles.label },
+          h('span', { style: styles.fieldLabel }, t('fallbackModel')),
+          h('select', { value, disabled: saving, onChange: commit, 'aria-label': t('fallbackModel'),
+            style: { ...styles.input, width: '100%', maxWidth: 480 } },
+          h('option', { value: '' }, t('fallbackDisabled')),
+          selected && !listed ? h('option', { value }, `${provider} / ${model} · ${t('modelsUnavailable')}`) : null,
+          groups.map(group => h('optgroup', { key: group.id, label: group.name || group.id },
+            (Array.isArray(group.models) ? group.models : []).map(item => h('option', {
+              key: item.id, value: JSON.stringify([group.id, item.id]),
+            }, item.name && item.name !== item.id ? `${item.name} (${item.id})` : item.id)))),
+          ),
+        ),
+        loading ? h('p', { style: styles.hint, role: 'status' }, t('fallbackLoading')) : null,
+        catalogState.status === 'error' ? h('div', { style: styles.row },
+          h('p', { style: styles.hint, role: 'alert' }, `${t('loadFailed')}: ${catalogState.error ?? ''}`),
+          h('button', { type: 'button', style: styles.action, onClick: catalogState.reload }, t('retryLoad')),
+        ) : null,
+        selected && !listed && !loading ? h('p', { style: styles.hint }, t('fallbackUnavailable')) : null,
+        !selected && !loading && catalogState.status === 'ready'
+          && !groups.some(group => Array.isArray(group.models) && group.models.length > 0)
+          ? h('p', { style: styles.hint }, t('noModels')) : null,
+      )
+    }
+
     /** Main Settings → Relay guard section. */
     function RelayGuardSection(props) { // dsh-skip-func-length
       const { config, ctx, t } = props
@@ -894,6 +957,8 @@ window.__ModuleLoader__.load({
                 )),
               ),
         ),
+
+        h(CompactionFallbackCard, { config, ctx, t, catalogState }),
 
         h(Card, {
           title: t('aggregateTitle'),
@@ -1182,6 +1247,7 @@ window.__ModuleLoader__.load({
       .rg-monitor-trigger:hover,.rg-monitor-trigger[aria-expanded=true]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}
       .rg-monitor-trigger:focus-visible,.rg-monitor-close:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
       .rg-monitor-ring{display:block;flex:none;fill:none;stroke-width:2}
+      .rg-monitor-percent{font-variant-numeric:tabular-nums}
       .rg-monitor-track{stroke:var(--dsw-alias-border-l3)}
       .rg-monitor-fill{stroke:currentColor;stroke-linecap:round}
       .rg-monitor-trigger[data-tone=error] .rg-monitor-fill{stroke:var(--dsw-alias-state-error-primary)}
@@ -1266,7 +1332,8 @@ window.__ModuleLoader__.load({
           h('svg', { className: 'rg-monitor-ring', viewBox: '0 0 14 14', width: 14, height: 14, 'aria-hidden': true },
             h('circle', { className: 'rg-monitor-track', cx: 7, cy: 7, r: 5.5 }),
             h('circle', { className: 'rg-monitor-fill', cx: 7, cy: 7, r: 5.5, transform: 'rotate(-90 7 7)',
-              strokeDasharray: `${circumference * (percent ?? 0) / 100} ${circumference}` }))),
+              strokeDasharray: `${circumference * (percent ?? 0) / 100} ${circumference}` })),
+          h('span', { className: 'rg-monitor-percent', 'aria-hidden': true }, reading)),
         popup.open ? h(Portal, { onKeyDown: event => { if (event.key === 'Escape') popup.close(true) } },
           h('section', { ref: popup.panelRef, className: 'rg-monitor-panel', tabIndex: -1,
             role: 'dialog', 'aria-label': t('monitor'), style: { positionAnchor: popup.anchorName } },
@@ -1281,6 +1348,10 @@ window.__ModuleLoader__.load({
           row('monitorInterval', enabled ? `${since} / ${limit}` : t('monitorOff')),
           row('monitorNext', enabled ? since >= limit ? t('monitorWaiting') : text('monitorRemaining', limit - since) : t('monitorOff')),
           row('monitorBackend', status.engineAvailable ? t('monitorAvailable') : t('monitorMissing')),
+          status.fallbackModel?.provider && status.fallbackModel?.model
+            ? row('monitorFallback', `${status.fallbackModel.provider} / ${status.fallbackModel.model}`) : null,
+          typeof status.lastCompactionUsedFallback === 'boolean'
+            ? row('monitorUsedFallback', t(status.lastCompactionUsedFallback ? 'yes' : 'no')) : null,
           row('monitorAttempts', own.attempts ?? 0), row('monitorSuccess', own.succeeded ?? 0),
           row('monitorCheckpoints', data.checkpoints), row('monitorCheckpoint', data.lastCompactionSeq ?? '—'),
           row('monitorSource', data.lastCompactionSeq === null ? '—' : t(attributed ? 'monitorOurs' : 'monitorUnknown')),

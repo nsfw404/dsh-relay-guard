@@ -22,6 +22,7 @@ import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { selectStepCompactionRange, stepProjection } from './step-compaction.js'
 import { createCompactionStatus } from './compaction-status.js'
+import { compactWithFallback, fallbackRoute, withFallbackEngine } from './compaction-fallback.js'
 
 /**
  * Resolve the Host's Schemastery copy. Bundles installed from a workspace
@@ -131,6 +132,8 @@ export const Config = Schema === undefined ? undefined : Schema.object({
   /** Provider route -> automatic compaction interval in completed steps. */
   stepLimitsJson: Schema.string().default(LIMITS_EMPTY).volatile(),
   compactionEnabled: Schema.boolean().default(true).volatile(),
+  compactionFallbackProvider: Schema.string().default('').volatile(),
+  compactionFallbackModel: Schema.string().default('').volatile(),
   /** Register one virtual provider that merges same-named models across relays. */
   aggregateEnabled: Schema.boolean().default(true).volatile(),
   aggregateProvider: Schema.string().default('relay'),
@@ -257,6 +260,8 @@ export async function apply(ctx, rawConfig = {}) {
   const poolDefaultModel = typeof rawConfig.poolDefaultModel === 'string' ? rawConfig.poolDefaultModel : ''
   const stepLimitsJson = ref(rawConfig.stepLimitsJson, LIMITS_EMPTY)
   const compactionEnabled = ref(rawConfig.compactionEnabled, true)
+  const compactionFallbackProvider = ref(rawConfig.compactionFallbackProvider, '')
+  const compactionFallbackModel = ref(rawConfig.compactionFallbackModel, '')
   const aggregateEnabled = ref(rawConfig.aggregateEnabled, true)
   const aggregateProvider = typeof rawConfig.aggregateProvider === 'string' && rawConfig.aggregateProvider !== ''
     ? rawConfig.aggregateProvider
@@ -571,6 +576,8 @@ export async function apply(ctx, rawConfig = {}) {
       activeCompaction: state.activeCompaction || state.busy, lastCompactionSeq: state.lastCompactionSeq,
       lastOutcome: state.lastOutcome, lastError: state.lastError, retryAtStep: state.retryAt,
       metrics: statusUI.metrics(agent.session),
+      fallbackModel: fallbackRoute(compactionFallbackProvider.get(), compactionFallbackModel.get()),
+      lastCompactionUsedFallback: state.lastCompactionUsedFallback ?? false,
     }
   }
 
@@ -644,7 +651,8 @@ export async function apply(ctx, rawConfig = {}) {
     const notify = () => {
       for (const agent of ctx.agents.list()) statusUI.changed(agent.session)
     }
-    const subscriptions = [compactionEnabled, stepLimitsJson, aggregateProvidersJson]
+    const subscriptions = [compactionEnabled, stepLimitsJson, aggregateProvidersJson,
+      compactionFallbackProvider, compactionFallbackModel]
       .filter(field => typeof field.subscribe === 'function').map(field => field.subscribe(notify))
     return () => subscriptions.forEach(dispose => dispose())
   }, 'relay-guard: status configuration')
@@ -676,16 +684,26 @@ export async function apply(ctx, rawConfig = {}) {
       return
     }
     state.busy = true
+    state.lastCompactionUsedFallback = false
     const before = session.surface.replaceGeneration
+    const abort = AbortSignal.any([lifetime.signal, ...(signal ? [signal] : [])])
     try {
       await statusUI.attempted(session)
-      if (signal?.aborted || lifetime.signal.aborted) return
-      const result = idle ? await engine.compactNow(agent, signal) : await engine.compactRegion(
-        range.start,
-        range.end,
-        agent,
-        signal,
-      )
+      abort.throwIfAborted()
+      const run = backend => idle ? backend.compactNow(agent, abort)
+        : backend.compactRegion(range.start, range.end, agent, abort)
+      const route = fallbackRoute(compactionFallbackProvider.get(), compactionFallbackModel.get())
+      const { result, usedFallback } = await compactWithFallback({
+        primary: () => run(engine), route, session, signal: abort,
+        isLocked: () => stepHistory.stateOf(session).activeCompaction,
+        onFallback: async error => {
+          state.lastCompactionUsedFallback = true
+          compactionNote(agent, state, 'fallback', errorText(error))
+          await statusUI.attempted(session)
+        },
+        fallback: () => withFallbackEngine(ctx, route, engine.config, run),
+      })
+      state.lastCompactionUsedFallback = usedFallback
       if (result && session.surface.replaceGeneration > before) {
         stepStateOf(session)
         state.retryAt = 0
@@ -700,7 +718,7 @@ export async function apply(ctx, rawConfig = {}) {
         state.retryAt = state.completed + 2
       }
     } catch (error) {
-      if (signal?.aborted) throw error
+      if (abort.aborted) throw error
       state.retryAt = state.completed + 3
       compactionNote(agent, state, 'failed', errorText(error))
     } finally {

@@ -6,7 +6,8 @@ import * as plugin from '../index.js'
 
 // Uses the installed DSH services in an isolated context. No provider adapter,
 // persistence backend, live session, network request, or profile mutation.
-test('native DSH commits a smaller checkpoint, preserves tools and replays counters', async () => {
+for (const fallback of [false, true]) {
+test(`native DSH ${fallback ? 'fallback' : 'primary'} commits a smaller checkpoint, preserves tools and replays counters`, async () => {
   assert.ok(process.env.DSH_INSTALL_DIR, 'DSH_INSTALL_DIR must identify the installed runtime')
   const host = createRequire(resolve(process.env.DSH_INSTALL_DIR, 'package.json'))
   const pkg = name => host(`@deepseek-ai/${name}`)
@@ -20,7 +21,10 @@ test('native DSH commits a smaller checkpoint, preserves tools and replays count
   const route = { provider: 'fixture', model: 'offline' }
   const text = value => ({ type: 'text', text: value })
   class OfflineEngine extends BasicCompactionEngine {
-    async summarize() { return { ...route, summary: [text('Verified offline checkpoint.')] } }
+    async summarize() {
+      if (fallback) throw new Error('Simulated primary summary failure')
+      return { ...route, summary: [text('Verified offline checkpoint.')] }
+    }
   }
   const root = new Context()
   const tools = new Map()
@@ -29,8 +33,18 @@ test('native DSH commits a smaller checkpoint, preserves tools and replays count
     for (const service of [SessionStore, SessionProjectionRegistry, llm.default, TokenMeter]) await root.plugin(service)
     root.provide('agents', { list: () => [] })
     root.provide('tools', { register(tool) { tools.set(tool.name, tool); return () => tools.delete(tool.name) } })
+    const backupRequests = []
+    root.on('llm/stream', options => {
+      backupRequests.push(options)
+      return (async function* () {
+        yield { type: 'block-start', index: 0, blockType: 'text' }
+        yield { type: 'block-end', index: 0, block: text('Verified fallback checkpoint.') }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      })()
+    })
     await root.plugin(OfflineEngine, { auto: false })
-    const fiber = root.plugin(plugin, { aggregateEnabled: true, stepLimitsJson: '{"fixture":2}' })
+    const fiber = root.plugin(plugin, { aggregateEnabled: true, stepLimitsJson: '{"fixture":2}',
+      ...(fallback ? { compactionFallbackProvider: 'backup', compactionFallbackModel: 'summary' } : {}) })
     await fiber
     assert.equal(root.get('llm').imageRequestPricing('relay', 'offline'), undefined)
     const id = SessionId('relay-guard-native-fixture')
@@ -75,6 +89,11 @@ test('native DSH commits a smaller checkpoint, preserves tools and replays count
     assert.equal((await status()).stepsSinceCompaction, 0)
     assert.equal((await status()).engineAvailable, true)
     assert.equal((await status()).lastOutcome, 'compacted')
+    assert.equal((await status()).metrics.attempts, fallback ? 2 : 1)
+    assert.equal((await status()).metrics.succeeded, 1)
+    assert.equal((await status()).lastCompactionUsedFallback, fallback)
+    assert.equal(backupRequests.length, fallback ? 1 : 0)
+    if (fallback) assert.deepEqual([backupRequests[0].provider, backupRequests[0].model], ['backup', 'summary'])
     const log = await session.readEvents()
     assert.equal(log.filter(event => event.type === 'compaction/summary').length, 1)
     await fiber.dispose()
@@ -87,3 +106,4 @@ test('native DSH commits a smaller checkpoint, preserves tools and replays count
     await root.fiber.dispose()
   }
 })
+}

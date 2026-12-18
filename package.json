@@ -28,6 +28,7 @@
     "index.js",
     "step-compaction.js",
     "compaction-status.js",
+    "compaction-fallback.js",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",

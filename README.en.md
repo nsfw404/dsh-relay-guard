@@ -49,14 +49,16 @@ For relays with a hard model-step budget, configure “compact every N steps” 
 - Only closed steps with a complete assistant reply count. Failed attempts, unfinished replies, and inherited parent history do not count separately. The counters replay from the session log after reload. The interval starts at the last native summary checkpoint that actually replaced history, or at the session's own beginning if it has never compacted.
 - Native checkpoints from manual, system, and other plugin compactions all reset the interval. An active compaction lock prevents duplicate calls. The engine is resolved from the conversation's Agent preset first; an inactive root configuration row alone does not establish support for a conversation.
 - `relay_guard_steps` reports `engineAvailable`, `activeCompaction`, `lastCompactionSeq`, `lastOutcome`, and `lastError` to distinguish a missing engine, insufficient history, failure, and a landed replacement. Missing engines and failed calls are logged too.
-- The composer footer only shows “Relay compaction” and a ring filled by completed steps since the last compaction divided by the threshold, capped at 100%. Click to open a floating panel above the entry with the percentage, current/total steps, turns, engine availability, own attempts/successes, and checkpoint source. Click outside or press Escape to close; opening it does not increase the footer height. Connection failures are shown explicitly.
+- The composer footer shows “Relay compaction”, a ring, and the percentage of completed steps since the last compaction divided by the threshold, rounded to an integer and capped at 100%. Click to open a floating panel above the entry with current/total steps, turns, engine availability, own attempts/successes, and checkpoint source. Click outside or press Escape to close; opening it does not increase the footer height. Disabled or unavailable progress shows `—`.
+- Select an optional backup from the provider catalog in **Settings → Relay guard → Fallback compaction model**. It is disabled by default and only applies to step compaction triggered by this plugin. After a primary failure with unchanged history and a released compaction lock, a separate native DSH engine tries the backup once. No-op, cancellation, busy, changed-history, commit, and persistence failures do not switch models. Backup calls use the normal concurrency gate and model quota; choose a model that can hold the history being summarized. Selection saves immediately without changing the conversation or preset model.
+- Status details and `relay_guard_steps` show the backup route and whether the most recent attempt during this plugin run used it; the latter resets after reload. Primary and backup each count as an attempt, while only an actual history replacement counts as success. If both fail, both errors are retained and normal deferred retry applies.
 - Turns and native checkpoints replay from the session log. Own-action counters persist separately in DSH storage starting when this tracking is enabled; existing checkpoints remain other/unattributed and do not count as own successes. A storage failure is visible and temporarily falls back to memory.
 - The `relay_guard_steps` tool accepts `status`, `set`, and `off`. The chat command accepts `/relayguard 100`, `/relayguard status`, and `/relayguard off`.
 - `off` sets the current conversation override to `0`, disabling compaction for that conversation. It does not restore the provider threshold. Conversation overrides are in memory and disappear when the bundle reloads.
 - Compaction can be skipped or delayed when the history is too short, the compaction service is unavailable, or another compaction is already running. It cannot guarantee that a relay's hard step limit will never be reached.
 - After a reload, an aggregate provider cannot recover the exact upstream route from the assistant message. It conservatively falls back to the smallest positive configured threshold among selected relays; before reload it uses the actual upstream route. A step policy cannot guarantee avoidance of a provider's own session limits.
 
-Step accounting, session-log recovery, and the running/idle entry points were informed by [HolynnChen/dsh-step-compact](https://github.com/HolynnChen/dsh-step-compact) 1.7.1. dsh-relay-guard uses provider-level thresholds and its own status display, without that project's four scheduling modes or backup summary model.
+Step accounting, session-log recovery, and the running/idle entry points were informed by [HolynnChen/dsh-step-compact](https://github.com/HolynnChen/dsh-step-compact) 1.7.1. dsh-relay-guard uses provider-level thresholds and its own status display, without that project's four scheduling modes.
 
 ### Model aggregation
 
@@ -96,6 +98,7 @@ Open **Settings → Relay guard** to configure:
 - request concurrency per provider route;
 - step-compaction thresholds per provider route;
 - the compaction switch;
+- a fallback compaction model;
 - model aggregation and the selected relays and models;
 - takeover retry, retry delays, maximum attempts, and the retry-all-codes switch;
 - failed-turn continuation and the maximum recovery-chain attempts.
@@ -125,6 +128,7 @@ The settings page writes the bundle's own configuration namespace. These are the
 | `poolDefaultProvider` / `poolDefaultModel` | `''` | Optional fallback when a task does not specify a route. |
 | `stepLimitsJson` | `{}` | `{ providerId: steps }`; `0` or a missing entry means off, maximum `100000`. |
 | `compactionEnabled` | `true` | Global step-compaction switch. |
+| `compactionFallbackProvider` / `compactionFallbackModel` | `''` | Backup summary provider/model; both must be nonempty. At most one switch after primary failure. |
 | `aggregateEnabled` | `true` | Register the virtual aggregate provider. |
 | `aggregateProvider` | `relay` | Virtual provider id. |
 | `aggregateProvidersJson` / `aggregateModelsJson` | `''` | JSON string arrays of selected entries; an empty string means all. |
