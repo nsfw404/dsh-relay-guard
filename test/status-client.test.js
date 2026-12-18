@@ -13,6 +13,7 @@ function renderMonitor(status, error = null, open = false, steps = 0) {
   const dictionaries = new Map()
   const hooks = { ...React,
     useEffect() {},
+    useLayoutEffect() {},
     useRef: () => ({ current: null }),
     useId: () => 'monitor-test',
     useState: initial => [typeof initial === 'boolean' ? open
@@ -75,24 +76,34 @@ test('monitor safely displays optional fallback configuration and attribution fr
   assert.ok(!legacy.includes('备用压缩模型'))
 })
 
-function renderSettings({ fields = {}, catalog, language = 'zh', mutateResult = { ok: true } } = {}) {
+function renderSettings({ fields = {}, catalog, language = 'zh', query = '', mutateResult = { ok: true } } = {}) {
   let declaration
   let selection
   const buttons = []
+  const inputs = []
+  const fieldsets = []
+  const numberFields = []
   const mutations = []
   const updates = []
   const components = new Map()
   const dictionaries = new Map()
+  let stateIndex = 0
   const hooks = { ...React,
     createElement(type, props, ...children) {
       if (type === 'select') selection = props
       if (type === 'button') buttons.push({ props, children })
+      if (type === 'input') inputs.push(props)
+      if (type === 'fieldset') fieldsets.push(props)
+      if (type?.name === 'NumberField') numberFields.push(props)
       return React.createElement(type, props, ...children)
     },
     useCallback: callback => callback,
     useEffect() {},
-    useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
-    useState: initial => [initial?.status === 'loading' && Array.isArray(initial.groups)
+    useSyncExternalStore(subscribe, snapshot) {
+      subscribe(() => { if (snapshot()?.note) updates.push(snapshot().note) })
+      return snapshot()
+    },
+    useState: initial => [stateIndex++ === 0 ? query : initial?.status === 'loading' && Array.isArray(initial.groups)
       ? catalog ?? { status: 'ready', groups: [], failures: [] } : initial, value => updates.push(value)],
   }
   vm.runInNewContext(source, { window: { __ModuleLoader__: { load(value) { declaration = value } } },
@@ -106,13 +117,25 @@ function renderSettings({ fields = {}, catalog, language = 'zh', mutateResult = 
     slots: { inject(_key, fn) { fn() }, register(spec, component) { components.set(spec.id ?? spec.key, { spec, component }) } },
     remote: { settings: {
       describe: async () => ({ namespaces: [{ ns: 'include:relay-guard', schema: { limitsJson: {} } }] }),
-      async mutate(...args) { mutations.push(JSON.parse(JSON.stringify(args))); return mutateResult },
+      async mutate(...args) { mutations.push(JSON.parse(JSON.stringify(args))); return typeof mutateResult === 'function' ? mutateResult(...args) : mutateResult },
     } },
   }
   plugin.apply(ctx, config)
   const { spec, component } = components.get('relay-guard')
-  const markup = renderToStaticMarkup(React.createElement(component, spec.inject()))
-  return { markup, selection, mutations, updates, buttons }
+  let markup
+  const rerender = (patch = {}, nextCatalog = catalog) => {
+    for (const [key, value] of Object.entries(patch)) config[key] = { getSnapshot: () => value }
+    catalog = nextCatalog
+    stateIndex = 0
+    buttons.length = 0
+    inputs.length = 0
+    fieldsets.length = 0
+    numberFields.length = 0
+    markup = renderToStaticMarkup(React.createElement(component, spec.inject()))
+    return result
+  }
+  const result = { get markup() { return markup }, get selection() { return selection }, mutations, updates, buttons, inputs, fieldsets, numberFields, rerender }
+  return rerender()
 }
 
 const catalog = { status: 'ready', failures: [], groups: [
@@ -140,15 +163,17 @@ test('fallback settings show provider-grouped model pairs without selecting or s
 })
 
 test('fallback selection and disabling save both volatile string fields in one mutation', async () => {
-  const { selection, mutations } = renderSettings({ catalog })
-  await selection.onChange({ target: { value: JSON.stringify(['relay-b', 'shared']) } })
+  const settings = renderSettings({ catalog })
+  const { mutations } = settings
+  await settings.selection.onChange({ target: { value: JSON.stringify(['relay-b', 'shared']) } })
   assert.equal(mutations.length, 1)
   assert.equal(mutations[0][0], 'include:relay-guard')
   assert.deepEqual(mutations[0][1], [
     { op: 'set', path: ['compactionFallbackProvider'], value: 'relay-b' },
     { op: 'set', path: ['compactionFallbackModel'], value: 'shared' },
   ])
-  await selection.onChange({ target: { value: '' } })
+  settings.rerender({ compactionFallbackProvider: 'relay-b', compactionFallbackModel: 'shared' })
+  await settings.selection.onChange({ target: { value: '' } })
   assert.equal(mutations.length, 2)
   assert.deepEqual(mutations[1][1], [
     { op: 'set', path: ['compactionFallbackProvider'], value: '' },
@@ -179,8 +204,218 @@ test('fallback settings expose catalog loading and retry errors, and report reje
   const rejected = renderSettings({ catalog, mutateResult: { ok: false, error: { message: 'read only' } } })
   await rejected.selection.onChange({ target: { value: JSON.stringify(['relay-a', 'compact']) } })
   assert.ok(rejected.updates.some(value => value?.kind === 'error' && value.text === 'read only'))
-  assert.equal(rejected.updates.at(-1), false)
+  assert.equal(rejected.updates.at(-1).kind, 'error')
   const english = renderSettings({ catalog, language: 'en' }).markup
   assert.match(english, /Fallback compaction model/)
   assert.match(english, /Not enabled/)
+})
+
+test('settings expose labeled sections, responsive provider columns and independent recovery groups in both locales', () => {
+  for (const language of ['zh', 'en']) {
+    const { markup, inputs, buttons } = renderSettings({ catalog, language })
+    for (const id of ['limits', 'fallback', 'aggregate', 'retry']) {
+      assert.ok(markup.includes(`href="#rg-${id}"`))
+      assert.ok(markup.includes(`id="rg-${id}"`))
+    }
+    assert.match(markup, /class="rg-limit-row"/)
+    assert.match(markup, /@container rg-settings \(max-width:620px\)/)
+    assert.match(markup, /@media\(prefers-reduced-motion:reduce\)/)
+    assert.equal((markup.match(/class="rg-recovery"/g) ?? []).length, 2)
+    assert.ok(inputs.every(input => typeof input['aria-label'] === 'string' && input['aria-label'].length > 0))
+    assert.ok(buttons.filter(button => button.props.role === 'switch')
+      .every(button => button.props.className === 'rg-switch' && typeof button.props['aria-checked'] === 'boolean'))
+    assert.ok(!markup.includes('undefined'))
+  }
+})
+
+test('aggregation preserves empty and unavailable selections and bulk actions apply only to filtered models', async () => {
+  const empty = renderSettings({ catalog, fields: { aggregateProvidersJson: '[]', aggregateModelsJson: '[]' } })
+  assert.match(empty.markup, /将聚合 0 个中转站 · 0 个模型/)
+  assert.ok(empty.buttons.filter(button => button.props.role === 'checkbox').every(button => !button.props['aria-checked']))
+  assert.deepEqual(empty.mutations, [])
+
+  const filtered = renderSettings({ catalog, query: 'shared', fields: { aggregateModelsJson: '["compact"]' } })
+  filtered.buttons.find(button => button.children.includes('全选筛选结果')).props.onClick()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(filtered.mutations[0][1], [{ op: 'set', path: ['aggregateModelsJson'], value: '' }])
+  filtered.rerender({ aggregateModelsJson: '' })
+  filtered.buttons.find(button => button.children.includes('清空筛选结果')).props.onClick()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(filtered.mutations[1][1], [{ op: 'set', path: ['aggregateModelsJson'], value: '["compact"]' }])
+  const missing = renderSettings({ catalog, fields: { aggregateModelsJson: '["removed-model"]' } })
+  assert.ok(missing.buttons.some(button => button.props.title === 'removed-model' && button.props['aria-checked']))
+  assert.match(missing.markup, /当前未列出/)
+})
+
+test('catalog and search feedback distinguish loading, partial failure, empty catalogs and no matches', () => {
+  const loading = renderSettings({ catalog: { status: 'loading', groups: [], failures: [] } }).markup
+  assert.match(loading, /正在加载供应商目录…/)
+  assert.match(loading, /class="rg-busy" aria-hidden="true"/)
+  assert.match(renderSettings({ catalog: { ...catalog, failures: [{ provider: 'offline' }] } }).markup, /部分供应商目录暂不可用/)
+  assert.match(renderSettings().markup, /还没有发现供应商/)
+  const search = renderSettings({ catalog, query: 'missing' })
+  assert.match(search.markup, /没有匹配“missing”的模型/)
+  assert.ok(search.buttons.some(button => button.children.includes('清除筛选')))
+  assert.match(renderSettings({ catalog, language: 'en', query: 'missing' }).markup, /No models match/)
+  assert.deepEqual(search.mutations, [])
+})
+
+test('monitor details expose measured progress and compact diagnostics without expanding the footer', () => {
+  const markup = renderMonitor(status, null, true, 40)
+  assert.match(markup, /role="progressbar" aria-label="步数间隔已用" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"/)
+  assert.match(markup, /aria-controls="rg-monitor-monitor-test"/)
+  assert.match(markup, /<details class="rg-monitor-details"><summary>更多详情<\/summary>/)
+  assert.match(markup, /对话活动/)
+  assert.match(markup, /压缩记录/)
+  assert.match(renderMonitor({ ...status, compactionEnabled: false }, null, true), /data-tone="idle"/)
+  assert.match(renderMonitor(status, null, false, 100), /data-tone="due"/)
+  assert.ok(!renderMonitor(status).includes('role="progressbar"'))
+})
+
+test('empty catalog clearing persists explicit none and no-match bulk actions never write', async () => {
+  for (const state of ['loading', 'error', 'ready']) {
+    const ui = renderSettings({ catalog: { status: state, groups: [], failures: [] } })
+    const clearProviders = ui.buttons.find(button => button.children.includes('清空'))
+    clearProviders.props.onClick()
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(ui.mutations[0][1], [{ op: 'set', path: ['aggregateProvidersJson'], value: '[]' }])
+    ui.rerender({ aggregateProvidersJson: '[]' }, catalog)
+    assert.ok(ui.buttons.filter(button => button.props.role === 'checkbox').every(button => !button.props['aria-checked']))
+    assert.match(ui.markup, /将聚合 0 个中转站 · 0 个模型/)
+  }
+  const noMatch = renderSettings({ catalog, query: 'does-not-exist', fields: { aggregateModelsJson: '["compact"]' } })
+  for (const text of ['全选筛选结果', '清空筛选结果']) {
+    const button = noMatch.buttons.find(button => button.children.includes(text))
+    assert.equal(button.props.disabled, true)
+    button.props.onClick()
+  }
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(noMatch.mutations, [])
+})
+
+test('one shared synchronous write lock blocks rapid stale actions, fallback writes and obsolete handlers', async () => {
+  let finish
+  const delayed = new Promise(resolve => { finish = resolve })
+  const ui = renderSettings({ catalog, mutateResult: () => delayed })
+  const first = ui.buttons.find(button => button.props.title === 'relay-a')
+  const obsolete = ui.buttons.find(button => button.props.title === 'relay-b')
+  first.props.onClick()
+  obsolete.props.onClick()
+  await ui.selection.onChange({ target: { value: JSON.stringify(['relay-b', 'shared']) } })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(ui.mutations.length, 1)
+  assert.deepEqual(ui.mutations[0][1], [{ op: 'set', path: ['aggregateProvidersJson'], value: '["relay-b"]' }])
+  ui.rerender()
+  assert.equal(ui.fieldsets[0].disabled, true)
+  assert.equal(ui.selection.disabled, true)
+  finish({ ok: true })
+  await new Promise(resolve => setImmediate(resolve))
+  const notes = ui.updates.filter(value => value?.kind)
+  assert.equal(notes.at(-1).kind, 'saved')
+  obsolete.props.onClick()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(ui.mutations.length, 1)
+  ui.rerender({ aggregateProvidersJson: '["relay-b"]' })
+  assert.equal(ui.fieldsets[0].disabled, false)
+  ui.buttons.find(button => button.props.title === 'relay-b').props.onClick()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(ui.mutations.length, 2)
+  assert.deepEqual(ui.mutations[1][1], [{ op: 'set', path: ['aggregateProvidersJson'], value: '[]' }])
+})
+
+test('numeric callbacks propagate delayed rejection with field context and cannot be hidden by a concurrent save', async () => {
+  let finish
+  const ui = renderSettings({ catalog, fields: { limitsJson: '{"relay-a":2,"relay-b":3}' },
+    mutateResult: () => new Promise(resolve => { finish = resolve }) })
+  const attempt = ui.numberFields.find(field => field.ariaLabel === '并发上限 relay-a').onCommit(9)
+  ui.buttons.find(button => button.props.title === 'relay-b').props.onClick()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(ui.mutations.length, 1)
+  assert.deepEqual(ui.mutations[0][1], [{ op: 'set', path: ['limitsJson'], value: '{"relay-a":9,"relay-b":3}' }])
+  finish({ ok: false, error: { message: 'disk unavailable' } })
+  assert.equal(await attempt, false)
+  assert.equal(ui.updates.at(-1).kind, 'error')
+  assert.match(ui.updates.at(-1).text, /并发上限 relay-a: disk unavailable/)
+})
+
+function captureClientInternals(hooks) {
+  const marker = "    return {\n      inject: ['slots'"
+  assert.ok(source.includes(marker))
+  const window = { __ModuleLoader__: { load(value) { this.declaration = value } } }
+  vm.runInNewContext(source.replace(marker, "    window.__test = { NumberField, useMonitorWindow }\n" + marker),
+    { window, AbortController, AbortSignal, setTimeout, clearTimeout })
+  window.__ModuleLoader__.declaration.factory(() => hooks)
+  return window.__test
+}
+
+test('numeric input restores the saved value after delayed failure and Escape skips blur submission', async () => {
+  const values = []
+  let cursor = 0
+  const hooks = { ...React,
+    createElement: (type, props, ...children) => ({ type, props, children }),
+    useState(initial) { const index = cursor++; if (!(index in values)) values[index] = initial
+      return [values[index], next => { values[index] = next }] },
+    useRef(initial) { const index = cursor++; return values[index] ??= { current: initial } },
+    useEffect() {},
+  }
+  const { NumberField } = captureClientInternals(hooks)
+  let finish
+  let attempts = 0
+  const render = () => { cursor = 0; return NumberField({ value: 2, onCommit: () => {
+    attempts++; return new Promise(resolve => { finish = resolve })
+  } }).children[0].props }
+  render().onChange({ target: { value: '9' } })
+  const save = render().onBlur()
+  assert.equal(render().value, '9')
+  finish(false)
+  await save
+  assert.equal(render().value, '2')
+  render().onChange({ target: { value: '7' } })
+  const input = render()
+  input.onKeyDown({ key: 'Escape', preventDefault() {}, currentTarget: { blur: () => input.onBlur() } })
+  assert.equal(render().value, '2')
+  assert.equal(attempts, 1)
+})
+
+test('monitor measures in a layout effect and dismisses external focus and window blur with cleanup', () => {
+  const docListeners = new Map()
+  const windowListeners = new Map()
+  const layouts = []
+  const changes = []
+  const triggerTarget = {}
+  const panelTarget = {}
+  const view = { innerWidth: 375, innerHeight: 800,
+    addEventListener: (name, listener) => windowListeners.set(name, listener),
+    removeEventListener: name => windowListeners.delete(name) }
+  const doc = { defaultView: view,
+    addEventListener: (name, listener) => docListeners.set(name, listener),
+    removeEventListener: name => docListeners.delete(name) }
+  const refs = [
+    { current: { ownerDocument: doc, contains: target => target === triggerTarget,
+      getBoundingClientRect: () => ({ left: 250, top: 700 }), focus() {} } },
+    { current: { contains: target => target === panelTarget, focus() {} } },
+  ]
+  let refIndex = 0
+  const { useMonitorWindow } = captureClientInternals({ ...React,
+    useState: initial => [typeof initial === 'boolean' ? true : initial, value => changes.push(value)],
+    useRef: () => refs[refIndex++], useId: () => 'unit-monitor',
+    useEffect() {}, useLayoutEffect: effect => layouts.push(effect),
+  })
+  useMonitorWindow('session')
+  assert.equal(layouts.length, 1)
+  const cleanup = layouts[0]()
+  assert.equal(changes[0].left, 19)
+  assert.equal(changes[0].bottom, 108)
+  assert.equal(changes[0].width, 344)
+  const count = changes.length
+  docListeners.get('focusin')({ target: panelTarget })
+  docListeners.get('focusin')({ target: triggerTarget })
+  assert.equal(changes.length, count)
+  docListeners.get('focusin')({ target: {} })
+  assert.equal(changes.at(-1), false)
+  windowListeners.get('blur')()
+  assert.equal(changes.at(-1), false)
+  cleanup()
+  assert.equal(docListeners.size, 0)
+  assert.equal(windowListeners.size, 0)
 })

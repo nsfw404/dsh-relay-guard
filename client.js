@@ -15,6 +15,7 @@ window.__ModuleLoader__.load({
     const ENTRY_ID = 'relay-guard'
     const LIMITS_FIELD = 'limitsJson'
     let resolvedEntryId
+    const writers = new WeakMap()
 
     const EN = {
       nav: 'Relay guard',
@@ -101,6 +102,20 @@ window.__ModuleLoader__.load({
       monitorProgress: 'Step interval used', monitorState: 'Status', monitorClose: 'Close',
       monitorFallback: 'Fallback model', monitorUsedFallback: 'Latest attempt used fallback',
       yes: 'Yes', no: 'No',
+      settingsNav: 'Configuration sections', instantSave: 'Changes save automatically',
+      loadingCatalog: 'Loading provider catalog…', refreshingCatalog: 'Refreshing provider catalog…',
+      catalogPartial: 'Some provider catalogs are unavailable. Existing selections are preserved.',
+      noSearchResults: 'No models match “{query}”.', clearSearch: 'Clear filter',
+      selectionCount: '{selected} of {total} selected', availableRelays: '{n} relays',
+      selectVisible: 'Select filtered', clearVisible: 'Clear filtered',
+      limitsNote: 'Blank or 0: unlimited concurrency / compaction off. Numbers save on blur or Enter.',
+      compactionPaused: 'Step compaction is paused. Saved thresholds are kept.',
+      retryPolicy: 'Request recovery', continuePolicy: 'Turn recovery',
+      sharedDelay: 'This delay range applies to retries and automatic continuation.',
+      recoveryFlow: 'DSH recovery → Relay retries → Native Continue',
+      monitorStats: 'Conversation activity', monitorAttribution: 'Compaction history',
+      monitorDiagnostics: 'Engine & diagnostics', monitorDetails: 'More details',
+      saving: 'Saving…', modelsCount: '{n} models',
     }
 
     const ZH = {
@@ -186,20 +201,31 @@ window.__ModuleLoader__.load({
       monitorProgress: '步数间隔已用', monitorState: '当前状态', monitorClose: '关闭',
       monitorFallback: '备用压缩模型', monitorUsedFallback: '最近尝试使用备用模型',
       yes: '是', no: '否',
+      settingsNav: '配置分区', instantSave: '更改自动保存',
+      loadingCatalog: '正在加载供应商目录…', refreshingCatalog: '正在刷新供应商目录…',
+      catalogPartial: '部分供应商目录暂不可用，已有选择已保留。',
+      noSearchResults: '没有匹配“{query}”的模型。', clearSearch: '清除筛选',
+      selectionCount: '已选 {selected} / {total}', availableRelays: '{n} 个中转站',
+      selectVisible: '全选筛选结果', clearVisible: '清空筛选结果',
+      limitsNote: '留空或填 0：并发不限 / 按步压缩关闭。数字在失焦或按 Enter 后保存。',
+      compactionPaused: '按步压缩已暂停，已配置的阈值会保留。',
+      retryPolicy: '请求恢复', continuePolicy: '回合恢复',
+      sharedDelay: '此等待区间同时用于接管重试和自动继续。',
+      recoveryFlow: 'DSH 原生恢复 → 守护重试 → 原生继续',
+      monitorStats: '对话活动', monitorAttribution: '压缩记录',
+      monitorDiagnostics: '后端与诊断', monitorDetails: '更多详情',
+      saving: '正在保存…', modelsCount: '{n} 个模型',
     }
 
     const styles = {
-      page: { display: 'grid', gap: 16, padding: '4px 0 48px', maxWidth: 860, width: '100%' },
+      page: { display: 'grid', gap: 20, padding: '8px 0 48px', maxWidth: 960, width: '100%', minWidth: 0, color: 'var(--dsw-alias-label-primary)' },
       hero: {
         display: 'flex',
         alignItems: 'flex-start',
         justifyContent: 'space-between',
         gap: 16,
         flexWrap: 'wrap',
-        padding: '18px 20px',
-        border: '0.5px solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l1))',
-        borderRadius: 'var(--dsw-radius-xl, 14px)',
-        background: 'var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1))',
+        padding: '8px 0 4px',
       },
       heroMain: { display: 'flex', alignItems: 'flex-start', gap: 12, minWidth: 0, flex: '1 1 420px' },
       heroIcon: {
@@ -213,38 +239,39 @@ window.__ModuleLoader__.load({
         background: 'var(--dsw-alias-bg-layer-2)',
         border: '0.5px solid var(--dsw-alias-border-l2)',
       },
-      heroTitle: { margin: 0, fontSize: 17, fontWeight: 600, lineHeight: '24px', color: 'var(--dsw-alias-label-primary)' },
+      heroTitle: { margin: 0, fontSize: 20, fontWeight: 600, lineHeight: '28px', color: 'var(--dsw-alias-label-primary)' },
       heroIntro: { margin: 0, fontSize: 13, lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)' },
       card: {
         display: 'grid',
-        gap: 14,
-        padding: '18px 20px',
-        border: '0.5px solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l1))',
-        borderRadius: 'var(--dsw-radius-xl, 14px)',
-        background: 'var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1))',
+        gap: 20,
+        minWidth: 0,
+        padding: 24,
+        border: '1px solid var(--dsw-alias-border-l1)',
+        borderRadius: 16,
+        background: 'var(--dsw-alias-bg-layer-1)',
       },
-      cardHead: { display: 'grid', gap: 4 },
+      cardHead: { display: 'grid', gap: 6, minWidth: 0 },
       title: { margin: 0, fontSize: 15, fontWeight: 600, lineHeight: '22px', color: 'var(--dsw-alias-label-primary)' },
-      hint: { margin: 0, fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary))' },
+      hint: { margin: 0, fontSize: 12, lineHeight: '19px', color: 'var(--dsw-alias-label-secondary)', overflowWrap: 'anywhere' },
       strongHint: { margin: 0, fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-secondary)' },
       row: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
       between: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' },
-      limitList: { display: 'grid', gap: 2 },
+      limitList: { display: 'grid', gap: 0, minWidth: 0 },
       limitRow: {
-        display: 'flex',
+        display: 'grid',
+        gridTemplateColumns: 'minmax(120px, 1.2fr) repeat(2, minmax(0, 1fr))',
         alignItems: 'center',
         gap: 12,
-        flexWrap: 'wrap',
-        padding: '10px 0',
+        padding: '16px 0',
         borderTop: '0.5px solid var(--dsw-alias-border-l2)',
       },
-      providerCell: { display: 'grid', gap: 2, flex: '1 1 160px', minWidth: 0 },
+      providerCell: { display: 'grid', gap: 3, minWidth: 0, alignContent: 'center' },
       providerName: { fontSize: 13, fontWeight: 500, color: 'var(--dsw-alias-label-primary)', overflowWrap: 'anywhere' },
       providerId: {
         fontSize: 11,
         lineHeight: '16px',
-        color: 'var(--dsw-alias-label-tertiary)',
-        fontFamily: 'var(--ds-font-family-code, monospace)',
+        color: 'var(--dsw-alias-label-secondary)',
+        fontFamily: 'monospace',
         overflowWrap: 'anywhere',
       },
       fieldCell: { display: 'grid', gap: 4, flex: '1 1 160px', minWidth: 0 },
@@ -252,75 +279,47 @@ window.__ModuleLoader__.load({
       inlineField: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 },
       input: {
         width: 96,
-        height: 32,
+        height: 36,
         boxSizing: 'border-box',
         padding: '0 10px',
         fontSize: 13,
         color: 'var(--dsw-alias-label-primary)',
         background: 'var(--dsw-alias-bg-layer-1)',
-        border: '0.5px solid var(--dsw-alias-border-l4, var(--dsw-alias-border-l1))',
-        borderRadius: 'var(--dsw-radius-md, 8px)',
-        outline: 'none',
+        border: '1px solid var(--dsw-alias-border-l3)',
+        borderRadius: 8,
         fontVariantNumeric: 'tabular-nums',
       },
       inputWide: { width: '100%', maxWidth: 320 },
-      unit: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' },
+      unit: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' },
       label: { display: 'grid', gap: 4, minWidth: 0 },
-      grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 },
+      grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 16 },
       switchRow: {
         display: 'flex',
-        alignItems: 'flex-start',
+        alignItems: 'center',
         justifyContent: 'space-between',
         gap: 16,
-        padding: '2px 0',
+        padding: '4px 0',
       },
       switchText: { display: 'grid', gap: 3, minWidth: 0 },
       switchLabel: { fontSize: 13, lineHeight: '20px', color: 'var(--dsw-alias-label-primary)' },
-      switchTrack: {
-        flex: 'none',
-        width: 36,
-        height: 20,
-        padding: 2,
-        boxSizing: 'border-box',
-        borderRadius: 999,
-        border: '0.5px solid var(--dsw-alias-border-l4, var(--dsw-alias-border-l1))',
-        background: 'var(--dsw-alias-bg-layer-3, var(--dsw-alias-bg-layer-2))',
-        cursor: 'pointer',
-        display: 'inline-flex',
-        alignItems: 'center',
-        transition: 'background 120ms ease',
-        marginTop: 1,
-      },
-      switchTrackOn: {
-        borderColor: 'var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary))',
-        background: 'var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary))',
-      },
-      switchThumb: {
-        width: 14,
-        height: 14,
-        borderRadius: '50%',
-        background: 'var(--dsw-alias-label-primary)',
-        transition: 'transform 120ms ease',
-        transform: 'translateX(0)',
-      },
-      switchThumbOn: {
-        background: 'var(--dsw-alias-label-primary-foreground, #fff)',
-        transform: 'translateX(16px)',
-      },
       chips: { display: 'flex', flexWrap: 'wrap', gap: 8 },
       chip: {
         display: 'inline-flex',
         alignItems: 'center',
         gap: 7,
-        padding: '6px 10px',
-        borderRadius: 999,
+        padding: '10px 12px',
+        borderRadius: 10,
+        minHeight: 44,
+        minWidth: 0,
+        maxWidth: '100%',
+        textAlign: 'start',
         border: '0.5px solid var(--dsw-alias-border-l4, var(--dsw-alias-border-l1))',
         background: 'transparent',
         color: 'var(--dsw-alias-label-primary)',
         fontSize: 12,
         lineHeight: '18px',
         cursor: 'pointer',
-        font: 'inherit',
+        fontFamily: 'inherit',
       },
       chipOn: {
         borderColor: 'var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary))',
@@ -336,25 +335,25 @@ window.__ModuleLoader__.load({
         fontSize: 10,
         lineHeight: '14px',
         border: '0.5px solid var(--dsw-alias-border-l4, var(--dsw-alias-border-l1))',
-        color: 'var(--dsw-alias-label-primary-foreground, #fff)',
+        color: 'var(--dsw-alias-label-primary-foreground)',
         background: 'transparent',
       },
       chipCheckOn: {
         borderColor: 'var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary))',
         background: 'var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary))',
       },
-      chipMeta: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)' },
+      chipMeta: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', marginInlineStart: 'auto', overflowWrap: 'anywhere' },
       action: {
         border: '0.5px solid var(--dsw-alias-border-l3)',
         background: 'transparent',
         color: 'var(--dsw-alias-label-primary)',
         borderRadius: 'var(--dsw-radius-md, 8px)',
-        height: 28,
+        minHeight: 36,
         padding: '0 10px',
         fontSize: 12,
         lineHeight: '18px',
         cursor: 'pointer',
-        font: 'inherit',
+        fontFamily: 'inherit',
       },
       linkButton: {
         border: 0,
@@ -363,19 +362,17 @@ window.__ModuleLoader__.load({
         fontSize: 12,
         lineHeight: '18px',
         cursor: 'pointer',
-        padding: '2px 4px',
-        textDecoration: 'underline',
-        textUnderlineOffset: 2,
-        font: 'inherit',
+        padding: '8px',
+        minHeight: 36,
+        borderRadius: 6,
+        fontFamily: 'inherit',
       },
       modelBox: {
         display: 'grid',
-        gap: 10,
-        padding: 12,
-        border: '0.5px solid var(--dsw-alias-border-l3)',
-        borderRadius: 'var(--dsw-radius-lg, 12px)',
-        background: 'var(--dsw-alias-bg-layer-1)',
-        maxHeight: 300,
+        gap: 6,
+        padding: 4,
+        alignContent: 'start',
+        maxHeight: 360,
         overflow: 'auto',
         minWidth: 0,
       },
@@ -422,10 +419,10 @@ window.__ModuleLoader__.load({
         lineHeight: '18px',
         color: 'var(--dsw-alias-label-secondary)',
       },
-      injectedGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 },
+      injectedGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: 16 },
       injectedField: { display: 'grid', gap: 5, minWidth: 0 },
       tool: {
-        fontFamily: 'var(--ds-font-family-code, monospace)',
+        fontFamily: 'monospace',
         fontSize: 11,
         lineHeight: '16px',
         color: 'var(--dsw-alias-label-secondary)',
@@ -436,9 +433,55 @@ window.__ModuleLoader__.load({
       },
     }
 
+    // Each surface owns its stylesheet, so unloading a slot also removes its rules.
+    const uiCSS = `
+      .rg-ui,.rg-ui *{box-sizing:border-box}
+      .rg-ui button,.rg-ui input,.rg-ui select{font-family:inherit}
+      .rg-ui :is(button,input,select,a):focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:3px}
+      .rg-ui button:disabled,.rg-ui input:disabled,.rg-ui select:disabled{opacity:.5;cursor:default}
+      .rg-config-fields{display:grid;gap:20px;min-width:0;margin:0;padding:0;border:0}
+      .rg-card{scroll-margin-top:72px}
+      .rg-card:focus{outline:none}
+      .rg-card-heading{display:flex;align-items:flex-start;gap:12px;min-width:0}
+      .rg-section-icon{display:grid;place-items:center;flex:none;width:32px;height:32px;border:1px solid var(--dsw-alias-border-l1);border-radius:9px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary)}
+      .rg-nav{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:2px}
+      .rg-nav a{display:inline-flex;align-items:center;min-height:36px;padding:6px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;color:var(--dsw-alias-label-secondary);font-size:12px;text-decoration:none;background:var(--dsw-alias-bg-layer-1)}
+      .rg-summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;line-height:20px;color:var(--dsw-alias-label-secondary)}
+      .rg-dot{width:6px;height:6px;flex:none;border-radius:50%;background:var(--dsw-alias-state-success-primary)}
+      .rg-switch{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:8px;background:transparent;cursor:pointer}
+      .rg-switch-track{display:block;width:36px;height:20px;padding:2px;border-radius:999px;background:var(--dsw-alias-border-l3);corner-shape:round}
+      .rg-switch-thumb{display:block;width:16px;height:16px;border-radius:50%;background:var(--dsw-alias-switch-thumb,var(--dsw-alias-label-secondary));transition:transform 120ms ease;corner-shape:round}
+      .rg-switch[aria-checked=true] .rg-switch-track{background:var(--dsw-alias-brand-primary)}
+      .rg-switch[aria-checked=true] .rg-switch-thumb{background:var(--dsw-alias-label-primary-foreground);transform:translateX(16px)}
+      .rg-banner{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:12px 14px;border-radius:10px;background:var(--dsw-alias-bg-layer-2);font-size:12px;line-height:20px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;min-width:0}
+      .rg-banner[data-tone=error]{color:var(--dsw-alias-state-error-primary)}
+      .rg-busy{height:3px;width:100%;overflow:hidden;border-radius:4px;background:var(--dsw-alias-bg-skeleton)}
+      .rg-busy:before{content:'';display:block;width:35%;height:100%;border-radius:inherit;background:var(--dsw-alias-brand-primary);animation:rg-loading 1.5s ease-in-out infinite alternate}
+      @keyframes rg-loading{to{transform:translateX(185%)}}
+      .rg-table-head{display:grid;grid-template-columns:minmax(120px,1.2fr) repeat(2,minmax(0,1fr));gap:12px;padding:10px 0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}
+      .rg-mobile-label{display:none}
+      .rg-selector-grid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:16px;min-width:0}
+      .rg-selector{display:flex;flex-direction:column;gap:12px;min-width:0;padding:16px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px}
+      .rg-selector-list{display:grid;gap:6px;align-content:start;max-height:360px;overflow:auto;overscroll-behavior:contain;padding:4px;min-width:0}
+      .rg-selector .rg-chip{width:100%;border-color:transparent;border-radius:8px}
+      .rg-chip[aria-checked=true]{background:var(--dsw-alias-bg-multi-select);border-color:var(--dsw-alias-state-business-primary)}
+      .rg-chip-label{min-width:0;overflow-wrap:anywhere;line-height:19px}
+      .rg-chip-check{flex:none}
+      .rg-empty{display:grid;place-items:center;gap:8px;min-height:108px;padding:20px;text-align:center;border:1px dashed var(--dsw-alias-border-l2);border-radius:10px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:20px}
+      .rg-recovery{display:grid;gap:14px;padding:16px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;min-width:0}
+      .rg-recovery h4{margin:0;font-size:13px;line-height:20px;font-weight:600}
+      .rg-save-note{min-height:24px;max-width:100%;overflow-wrap:anywhere}
+      .rg-savebar{position:sticky;top:8px;z-index:2;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;min-height:40px;padding:8px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-overlay);box-shadow:0 2px 8px var(--dsw-alias-bg-mask-drop)}
+      @media(hover:hover){.rg-ui button:not(:disabled):hover,.rg-nav a:hover{background:var(--dsw-alias-interactive-bg-hover)}.rg-ui input:hover,.rg-ui select:hover{border-color:var(--dsw-alias-border-l4)}}
+      @container rg-settings (max-width:620px){.rg-selector-grid{grid-template-columns:minmax(0,1fr)}.rg-limit-row{grid-template-columns:repeat(2,minmax(0,1fr))!important}.rg-limit-row> :first-child{grid-column:1/-1}.rg-table-head{display:none}.rg-mobile-label{display:block}.rg-card{padding:16px!important}}
+      @media(max-width:640px){.rg-selector-grid{grid-template-columns:minmax(0,1fr)}.rg-limit-row{grid-template-columns:repeat(2,minmax(0,1fr))!important}.rg-limit-row> :first-child{grid-column:1/-1}.rg-table-head{display:none}.rg-mobile-label{display:block}.rg-card{padding:16px!important}}
+      @media(pointer:coarse){.rg-ui input,.rg-ui select{font-size:16px!important;min-height:44px}.rg-ui button:not(.rg-switch),.rg-nav a{min-height:44px}}
+      @media(prefers-reduced-motion:reduce){.rg-ui *{animation:none!important;transition:none!important}}
+    `
+
     function ShieldIcon(props) {
       const size = props?.size ?? 18
-      const stroke = 'var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary, #3b82f6))'
+      const stroke = 'var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary))'
       return h('svg', {
         width: size,
         height: size,
@@ -508,6 +551,7 @@ window.__ModuleLoader__.load({
     }
 
     function serializeSelection(selected, universe) {
+      if (selected.size === 0) return '[]'
       if (universe.every(id => selected.has(id))) return ''
       return JSON.stringify([...selected].sort())
     }
@@ -562,8 +606,27 @@ window.__ModuleLoader__.load({
       return { ...state, reload: () => setNonce(value => value + 1) }
     }
 
-    function useWriter(ctx, onNote) {
-      return React.useCallback(async (ops) => {
+    function useWriter(ctx, config) {
+      let store = writers.get(config)
+      if (!store) {
+        const listeners = new Set()
+        store = {
+          snapshot: { pending: false, note: undefined, revision: 0 },
+          subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
+          getSnapshot() { return store.snapshot },
+          publish(pending, note) {
+            store.snapshot = { pending, note, revision: store.snapshot.revision + 1 }
+            for (const listener of listeners) listener()
+          },
+        }
+        writers.set(config, store)
+      }
+      const snapshot = React.useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+      const write = React.useCallback(async (ops, context) => {
+        // The lock is synchronous, including before describe() resolves. A handler
+        // from an earlier render is rejected even after the pending write settles.
+        if (store.snapshot.pending || snapshot.revision !== store.snapshot.revision) return false
+        store.publish(true, { kind: 'saving', at: Date.now() })
         try {
           if (resolvedEntryId === undefined) {
             try {
@@ -578,16 +641,17 @@ window.__ModuleLoader__.load({
           }
           const response = await ctx.remote.settings.mutate(resolvedEntryId ?? ENTRY_ID, ops, undefined)
           if (response && response.ok === false) {
-            onNote({ kind: 'error', text: response.error?.message ?? 'unknown error', at: Date.now() })
+            store.publish(false, { kind: 'error', text: `${context ? `${context}: ` : ''}${response.error?.message ?? 'unknown error'}`, at: Date.now() })
             return false
           }
-          onNote({ kind: 'saved', at: Date.now() })
+          store.publish(false, { kind: 'saved', at: Date.now() })
           return true
         } catch (error) {
-          onNote({ kind: 'error', text: error instanceof Error ? error.message : String(error), at: Date.now() })
+          store.publish(false, { kind: 'error', text: `${context ? `${context}: ` : ''}${error instanceof Error ? error.message : String(error)}`, at: Date.now() })
           return false
         }
-      }, [ctx, onNote])
+      }, [ctx, store, snapshot.revision])
+      return { write, pending: snapshot.pending, note: snapshot.note }
     }
 
     function Note(props) {
@@ -596,10 +660,12 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         if (!note) return undefined
         setVisible(true)
-        const timer = setTimeout(() => setVisible(false), note.kind === 'saved' ? 2200 : 6000)
+        if (note.kind !== 'saved') return undefined
+        const timer = setTimeout(() => setVisible(false), 3000)
         return () => clearTimeout(timer)
       }, [note])
       if (!note || !visible) return null
+      if (note.kind === 'saving') return h('span', { className: 'rg-save-note', style: styles.hint, role: 'status' }, t('saving'))
       if (note.kind === 'saved') return h('span', { style: styles.savedPill, role: 'status' }, t('saved'))
       return h('span', { style: styles.errorPill, role: 'alert' }, `${t('saveFailed')}: ${note.text}`)
     }
@@ -607,11 +673,13 @@ window.__ModuleLoader__.load({
     function NumberField(props) {
       const { value, onCommit, max, placeholder, style, ariaLabel, suffix, disabled } = props
       const [draft, setDraft] = React.useState(value === undefined ? '' : String(value))
+      const cancelBlur = React.useRef(false)
       React.useEffect(() => { setDraft(value === undefined ? '' : String(value)) }, [value])
-      const commit = () => {
+      const commit = async () => {
+        if (cancelBlur.current) { cancelBlur.current = false; return }
         const text = draft.trim()
         if (text === '') {
-          if (value !== undefined) void onCommit(undefined)
+          if (value !== undefined && await onCommit(undefined) === false) setDraft(String(value))
           return
         }
         const number = Number(text)
@@ -622,7 +690,7 @@ window.__ModuleLoader__.load({
         const next = Math.max(0, Math.min(max ?? 64, Math.trunc(number)))
         setDraft(String(next))
         if (next === value) return
-        void onCommit(next)
+        if (await onCommit(next) === false) setDraft(value === undefined ? '' : String(value))
       }
       return h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 } },
         h('input', {
@@ -645,6 +713,8 @@ window.__ModuleLoader__.load({
           onKeyDown: event => {
             if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() }
             if (event.key === 'Escape') {
+              event.preventDefault()
+              cancelBlur.current = true
               setDraft(value === undefined ? '' : String(value))
               event.currentTarget.blur()
             }
@@ -655,41 +725,43 @@ window.__ModuleLoader__.load({
     }
 
     function Switch(props) {
-      const { checked, onChange, label, disabled } = props
+      const { checked, onChange, label, disabled, describedBy } = props
       const on = checked === true
       return h('button', {
         type: 'button',
+        className: 'rg-switch',
         role: 'switch',
         'aria-checked': on,
         'aria-label': label,
+        'aria-describedby': describedBy,
         disabled: disabled === true,
         onClick: () => onChange(!on),
-        style: {
-          ...styles.switchTrack,
-          ...(on ? styles.switchTrackOn : null),
-          ...(disabled === true ? { opacity: 0.45, cursor: 'default' } : null),
-        },
-      }, h('span', { style: { ...styles.switchThumb, ...(on ? styles.switchThumbOn : null) } }))
+      }, h('span', { className: 'rg-switch-track', 'aria-hidden': true }, h('span', { className: 'rg-switch-thumb' })))
     }
 
     function SwitchRow(props) {
       const { label, hint, checked, onChange, disabled } = props
+      const descriptionId = React.useId()
       return h('div', { style: styles.switchRow },
         h('div', { style: styles.switchText },
           h('span', { style: styles.switchLabel }, label),
-          hint ? h('span', { style: styles.hint }, hint) : null,
+          hint ? h('span', { id: descriptionId, style: styles.hint }, hint) : null,
         ),
-        h(Switch, { checked, onChange, label: typeof label === 'string' ? label : undefined, disabled }),
+        h(Switch, { checked, onChange, label: typeof label === 'string' ? label : undefined, disabled, describedBy: hint ? descriptionId : undefined }),
       )
     }
 
     function Card(props) {
-      const { title, hint, children, right } = props
-      return h('section', { style: styles.card },
+      const { title, hint, children, right, id, icon = 'settings' } = props
+      const headingId = React.useId()
+      return h('section', { id, tabIndex: -1, className: 'rg-card', style: styles.card, 'aria-labelledby': headingId },
         h('div', { style: styles.between },
-          h('div', { style: styles.cardHead },
-            h('h3', { style: styles.title }, title),
-            hint ? h('p', { style: styles.hint }, hint) : null,
+          h('div', { className: 'rg-card-heading', style: { flex: '1 1 280px' } },
+            h('span', { className: 'rg-section-icon' }, h(SectionIcon, { kind: icon })),
+            h('div', { style: styles.cardHead },
+              h('h3', { id: headingId, style: styles.title }, title),
+              hint ? h('p', { style: styles.hint }, hint) : null,
+            ),
           ),
           right ? h('div', { style: styles.row }, right) : null,
         ),
@@ -697,18 +769,44 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function SectionIcon({ kind }) {
+      const paths = {
+        limits: 'M4 7h12M4 13h12M8 4v6M12 10v6',
+        fallback: 'M6 7h6a4 4 0 0 1 0 8h-2M6 7l3-3M6 7l3 3',
+        aggregate: 'M5 5h4v4H5zM11 11h4v4h-4zM11 5h4v4h-4zM5 11h4v4H5z',
+        retry: 'M15 7a6 6 0 1 0 1 5M15 3v4h-4',
+        pool: 'M7 4h6v4H7zM2 12h6v4H2zM12 12h6v4h-6zM10 8v2M5 12v-2h10v2',
+      }
+      return h('svg', { width: 20, height: 20, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor',
+        strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
+      h('path', { d: paths[kind] ?? paths.limits }))
+    }
+
+    function CatalogFeedback({ state, t }) {
+      const loading = state.status === 'loading' || state.status === 'refreshing'
+      if (!loading && state.status !== 'error' && !state.failures.length) return null
+      return h('div', { className: 'rg-banner', 'data-tone': state.status === 'error' ? 'error' : undefined,
+        role: state.status === 'error' ? 'alert' : 'status' },
+      h('span', null, loading ? t(state.status === 'refreshing' ? 'refreshingCatalog' : 'loadingCatalog')
+        : state.status === 'error' ? `${t('loadFailed')}: ${state.error ?? ''}` : t('catalogPartial')),
+      loading ? h('div', { className: 'rg-busy', 'aria-hidden': true })
+        : h('button', { type: 'button', style: styles.action, onClick: state.reload }, t('retryLoad')))
+    }
+
     function Chip(props) {
-      const { checked, label, meta, onClick, title } = props
+      const { checked, label, detail, meta, onClick, title } = props
       return h('button', {
         type: 'button',
+        className: 'rg-chip',
         role: 'checkbox',
         'aria-checked': checked === true,
         title,
         onClick,
         style: { ...styles.chip, ...(checked === true ? styles.chipOn : null) },
       },
-        h('span', { style: { ...styles.chipCheck, ...(checked === true ? styles.chipCheckOn : null) } }, checked === true ? '✓' : ''),
-        h('span', {}, label),
+        h('span', { className: 'rg-chip-check', 'aria-hidden': true, style: { ...styles.chipCheck, ...(checked === true ? styles.chipCheckOn : null) } }, checked === true ? '✓' : ''),
+        h('span', { className: 'rg-chip-label' }, label,
+          detail ? h('code', { style: { ...styles.providerId, display: 'block' } }, detail) : null),
         meta ? h('span', { style: styles.chipMeta }, meta) : null,
       )
     }
@@ -716,9 +814,7 @@ window.__ModuleLoader__.load({
     function CompactionFallbackCard({ config, ctx, t, catalogState }) {
       const provider = useField(config, 'compactionFallbackProvider') ?? ''
       const model = useField(config, 'compactionFallbackModel') ?? ''
-      const [note, setNote] = React.useState(undefined)
-      const [saving, setSaving] = React.useState(false)
-      const write = useWriter(ctx, setNote)
+      const { write, pending, note } = useWriter(ctx, config)
       const selected = provider !== '' || model !== ''
       const value = selected ? JSON.stringify([provider, model]) : ''
       const groups = catalogState.groups
@@ -727,19 +823,16 @@ window.__ModuleLoader__.load({
       const loading = catalogState.status === 'loading' || catalogState.status === 'refreshing'
       const commit = async event => {
         const pair = event.target.value === '' ? ['', ''] : JSON.parse(event.target.value)
-        setSaving(true)
-        try {
-          await write([
+        await write([
             { op: 'set', path: ['compactionFallbackProvider'], value: pair[0] },
             { op: 'set', path: ['compactionFallbackModel'], value: pair[1] },
-          ])
-        } finally { setSaving(false) }
+        ])
       }
-      return h(Card, { title: t('fallbackTitle'), hint: t('fallbackHint'), right: h(Note, { note, t }) },
+      return h(Card, { id: 'rg-fallback', title: t('fallbackTitle'), hint: t('fallbackHint'), icon: 'fallback', right: h(Note, { note, t }) },
         h('label', { style: styles.label },
           h('span', { style: styles.fieldLabel }, t('fallbackModel')),
-          h('select', { value, disabled: saving, onChange: commit, 'aria-label': t('fallbackModel'),
-            style: { ...styles.input, width: '100%', maxWidth: 480 } },
+          h('select', { value, disabled: pending, onChange: commit, 'aria-label': t('fallbackModel'),
+            style: { ...styles.input, width: '100%', maxWidth: 560, paddingInlineEnd: 32 } },
           h('option', { value: '' }, t('fallbackDisabled')),
           selected && !listed ? h('option', { value }, `${provider} / ${model} · ${t('modelsUnavailable')}`) : null,
           groups.map(group => h('optgroup', { key: group.id, label: group.name || group.id },
@@ -748,6 +841,9 @@ window.__ModuleLoader__.load({
             }, item.name && item.name !== item.id ? `${item.name} (${item.id})` : item.id)))),
           ),
         ),
+        selected && listed ? h('div', { className: 'rg-banner' },
+          h('span', null, groups.find(group => group.id === provider)?.name || provider),
+          h('code', { style: styles.providerId }, model)) : null,
         loading ? h('p', { style: styles.hint, role: 'status' }, t('fallbackLoading')) : null,
         catalogState.status === 'error' ? h('div', { style: styles.row },
           h('p', { style: styles.hint, role: 'alert' }, `${t('loadFailed')}: ${catalogState.error ?? ''}`),
@@ -777,10 +873,9 @@ window.__ModuleLoader__.load({
       const retryAttempts = useField(config, 'retryMaxAttempts')
       const continueEnabled = useField(config, 'continueEnabled')
       const continueAttempts = useField(config, 'continueMaxAttempts')
-      const [note, setNote] = React.useState(undefined)
       const [modelQuery, setModelQuery] = React.useState('')
       const catalogState = useCatalog(ctx)
-      const write = useWriter(ctx, setNote)
+      const { write, pending, note } = useWriter(ctx, config)
 
       const limits = parseLimits(limitsText)
       const stepLimits = parseNumbers(stepLimitsText, 100000)
@@ -796,13 +891,13 @@ window.__ModuleLoader__.load({
         const next = { ...limits }
         if (value === undefined || value <= 0) delete next[provider]
         else next[provider] = value
-        await write([{ op: 'set', path: [LIMITS_FIELD], value: serializeLimits(next) }])
+        return write([{ op: 'set', path: [LIMITS_FIELD], value: serializeLimits(next) }], `${t('limit')} ${provider}`)
       }
       const writeStepLimit = async (provider, value) => {
         const next = { ...stepLimits }
         if (value === undefined || value <= 0) delete next[provider]
         else next[provider] = value
-        await write([{ op: 'set', path: ['stepLimitsJson'], value: serializeNumbers(next, 100000) }])
+        return write([{ op: 'set', path: ['stepLimitsJson'], value: serializeNumbers(next, 100000) }], `${t('stepLimit')} ${provider}`)
       }
 
       /* ---- aggregation selection ---- */
@@ -863,11 +958,13 @@ window.__ModuleLoader__.load({
         void writeModels(next)
       }
       const selectAllModels = () => {
+        if (visibleModels.length === 0) return
         const next = new Set(selectedModels)
         for (const id of visibleModels) next.add(id)
         void writeModels(next)
       }
       const clearVisibleModels = () => {
+        if (visibleModels.length === 0) return
         const next = new Set(selectedModels)
         for (const id of visibleModels) next.delete(id)
         void writeModels(next)
@@ -882,7 +979,9 @@ window.__ModuleLoader__.load({
       const secondsOf = ms => (Number.isFinite(Number(ms)) ? Math.max(1, Math.round(Number(ms) / 1000)) : '')
       const msOf = seconds => (seconds === undefined ? undefined : seconds * 1000)
 
-      return h('div', { style: styles.page },
+      const countSelection = (selected, total) => t('selectionCount').replace('{selected}', String(selected)).replace('{total}', String(total))
+      return h('div', { className: 'rg-ui', style: { ...styles.page, containerType: 'inline-size', containerName: 'rg-settings' } },
+        h('style', null, uiCSS),
         h('div', { style: styles.hero },
           h('div', { style: styles.heroMain },
             h('span', { style: styles.heroIcon }, h(ShieldIcon, { size: 22 })),
@@ -891,13 +990,27 @@ window.__ModuleLoader__.load({
               h('p', { style: styles.heroIntro }, t('intro')),
             ),
           ),
-          h(Note, { note, t }),
         ),
+        h('nav', { className: 'rg-nav', 'aria-label': t('settingsNav') },
+          [['limits', 'limitsTitle'], ['fallback', 'fallbackTitle'], ['aggregate', 'aggregateTitle'], ['retry', 'retryTitle']]
+            .map(([id, key]) => h('a', { key: id, href: `#rg-${id}`, onClick: event => {
+              const section = event.currentTarget.ownerDocument.getElementById(`rg-${id}`)
+              if (!section) return
+              event.preventDefault()
+              section.scrollIntoView({ block: 'start' })
+              section.focus({ preventScroll: true })
+            } }, t(key)))),
+        h('div', { className: 'rg-savebar' },
+          h('span', { className: 'rg-summary' }, h('span', { className: 'rg-dot', 'aria-hidden': true }), t('instantSave')),
+          h(Note, { note, t })),
+        h(CatalogFeedback, { state: catalogState, t }),
+        h('fieldset', { disabled: pending, 'aria-busy': pending, className: 'rg-config-fields' },
 
         h(Card, {
+          id: 'rg-limits', icon: 'limits',
           title: t('limitsTitle'),
           hint: t('limitsHint'),
-          right: h(Note, { note, t }),
+          right: h('span', { style: styles.hint }, t('availableRelays').replace('{n}', String(providerIds.length))),
         },
           h('div', { style: styles.switchRow },
             h('div', { style: styles.switchText },
@@ -909,30 +1022,33 @@ window.__ModuleLoader__.load({
               onChange: value => { void write([{ op: 'set', path: ['compactionEnabled'], value }]) },
             }),
           ),
+          compactionEnabled === false ? h('div', { className: 'rg-banner' }, t('compactionPaused')) : null,
           providerIds.length === 0
-            ? h('div', { style: styles.row },
+            ? h('div', { className: 'rg-empty' },
                 h('p', { style: styles.strongHint }, catalogState.status === 'error'
                   ? `${t('loadFailed')}: ${catalogState.error ?? ''}`
-                  : catalogState.status === 'loading' ? '…' : t('noProviders')),
+                  : catalogState.status === 'loading' ? t('loadingCatalog') : t('noProviders')),
                 catalogState.status === 'error'
                   ? h('button', { type: 'button', style: styles.action, onClick: catalogState.reload }, t('retryLoad'))
                   : null,
               )
             : h('div', { style: styles.limitList },
-                providerIds.map(id => h('div', { key: id, style: styles.limitRow },
+                h('div', { className: 'rg-table-head', 'aria-hidden': true },
+                  h('span', null, t('provider')), h('span', null, t('limit')), h('span', null, t('stepLimit'))),
+                providerIds.map(id => h('div', { key: id, className: 'rg-limit-row', style: styles.limitRow },
                   h('div', { style: styles.providerCell },
                     h('span', { style: styles.providerName }, nameOf(id)),
                     nameOf(id) === id ? null : h('code', { style: styles.providerId }, id),
                   ),
                   h('div', { style: styles.fieldCell },
-                    h('span', { style: styles.fieldLabel }, t('limit')),
+                    h('span', { className: 'rg-mobile-label', style: styles.fieldLabel }, t('limit')),
                     h('div', { style: styles.inlineField },
                       h(NumberField, {
                         value: limits[id] ?? undefined,
                         max: 64,
                         placeholder: t('unlimited'),
                         ariaLabel: `${t('limit')} ${id}`,
-                        onCommit: value => { void writeLimits(id, value) },
+                        onCommit: value => writeLimits(id, value),
                       }),
                       h('span', { style: styles.hint }, limits[id]
                         ? t('limitValue').replace('{n}', String(limits[id]))
@@ -940,14 +1056,14 @@ window.__ModuleLoader__.load({
                     ),
                   ),
                   h('div', { style: styles.fieldCell },
-                    h('span', { style: styles.fieldLabel }, t('stepLimit')),
+                    h('span', { className: 'rg-mobile-label', style: styles.fieldLabel }, t('stepLimit')),
                     h('div', { style: styles.inlineField },
                       h(NumberField, {
                         value: stepLimits[id] ?? undefined,
                         max: 100000,
                         placeholder: t('off'),
                         ariaLabel: `${t('stepLimit')} ${id}`,
-                        onCommit: value => { void writeStepLimit(id, value) },
+                        onCommit: value => writeStepLimit(id, value),
                       }),
                       h('span', { style: styles.hint }, stepLimits[id]
                         ? t('stepValue').replace('{n}', String(stepLimits[id]))
@@ -956,21 +1072,22 @@ window.__ModuleLoader__.load({
                   ),
                 )),
               ),
+          h('p', { style: styles.hint }, t('limitsNote')),
         ),
 
         h(CompactionFallbackCard, { config, ctx, t, catalogState }),
 
         h(Card, {
+          id: 'rg-aggregate', icon: 'aggregate',
           title: t('aggregateTitle'),
           hint: t('aggregateHint'),
-          right: h(Note, { note, t }),
         },
           h(SwitchRow, {
             label: t('aggregateEnabled'),
             checked: aggregateEnabled !== false,
             onChange: value => { void write([{ op: 'set', path: ['aggregateEnabled'], value }]) },
           }),
-          h('div', { style: styles.row },
+          h('div', { className: 'rg-banner' },
             h('span', { style: styles.hint }, t('aggregateTarget').replace('{id}', virtualProvider)),
             h('span', { style: styles.strongHint }, t('aggregatePreview')
               .replace('{providers}', String([...selectedProviders].length))
@@ -979,9 +1096,11 @@ window.__ModuleLoader__.load({
           aggregateEnabled === false
             ? h('p', { style: styles.hint }, t('aggregateDisabledHint'))
             : h(React.Fragment, null,
-                h('div', { style: styles.fieldCell },
+              h('div', { className: 'rg-selector-grid' },
+                h('div', { className: 'rg-selector', role: 'group', 'aria-label': t('aggregateProviders') },
                   h('div', { style: styles.between },
-                    h('span', { style: styles.fieldLabel }, t('aggregateProviders')),
+                    h('div', { style: styles.cardHead }, h('span', { style: styles.switchLabel }, t('aggregateProviders')),
+                      h('span', { style: styles.hint }, countSelection(selectedProviders.size, providerChoices.length))),
                     h('div', { style: styles.row },
                       h('button', {
                         type: 'button',
@@ -996,33 +1115,37 @@ window.__ModuleLoader__.load({
                     ),
                   ),
                   providerChoices.length === 0
-                    ? h('p', { style: styles.hint }, t('noProviders'))
-                    : h('div', { style: styles.chips },
+                    ? h('p', { className: 'rg-empty' }, catalogState.status === 'loading' ? t('loadingCatalog') : t('noProviders'))
+                    : h('div', { className: 'rg-selector-list' },
                         providerChoices.map(id => h(Chip, {
                           key: id,
                           checked: selectedProviders.has(id),
                           label: nameOf(id),
-                          meta: nameOf(id) === id ? undefined : id,
+                          detail: nameOf(id) === id ? undefined : id,
+                          meta: catalog.some(group => group.id === id)
+                            ? t('modelsCount').replace('{n}', String(modelsByGroup.get(id)?.length ?? 0)) : t('modelsUnavailable'),
                           title: id,
                           onClick: () => toggleProvider(id),
                         })),
                       ),
                 ),
-                h('hr', { style: styles.divider }),
-                h('div', { style: styles.fieldCell },
+                h('div', { className: 'rg-selector', role: 'group', 'aria-label': t('aggregateModels') },
                   h('div', { style: styles.between },
-                    h('span', { style: styles.fieldLabel }, t('aggregateModels')),
+                    h('div', { style: styles.cardHead }, h('span', { style: styles.switchLabel }, t('aggregateModels')),
+                      h('span', { style: styles.hint }, countSelection(selectedModels.size, modelChoices.length))),
                     h('div', { style: styles.row },
                       h('button', {
                         type: 'button',
                         style: styles.linkButton,
                         onClick: selectAllModels,
-                      }, t('selectAll')),
+                        disabled: visibleModels.length === 0,
+                      }, t(query ? 'selectVisible' : 'selectAll')),
                       h('button', {
                         type: 'button',
                         style: styles.linkButton,
                         onClick: clearVisibleModels,
-                      }, t('clearAll')),
+                        disabled: visibleModels.length === 0,
+                      }, t(query ? 'clearVisible' : 'clearAll')),
                     ),
                   ),
                   h('input', {
@@ -1031,10 +1154,12 @@ window.__ModuleLoader__.load({
                     placeholder: t('searchModels'),
                     'aria-label': t('searchModels'),
                     onChange: event => setModelQuery(event.target.value),
-                    style: { ...styles.input, width: '100%', maxWidth: 280, height: 30 },
+                    style: { ...styles.input, width: '100%' },
                   }),
                   visibleModels.length === 0
-                    ? h('p', { style: styles.hint }, t('noModels'))
+                    ? h('div', { className: 'rg-empty', role: 'status' },
+                        h('span', null, query ? t('noSearchResults').replace('{query}', modelQuery) : t('noModels')),
+                        query ? h('button', { type: 'button', style: styles.action, onClick: () => setModelQuery('') }, t('clearSearch')) : null)
                     : h('div', { style: styles.modelBox },
                         visibleModels.map(modelId => {
                           const offeredBy = [...selectedProviders]
@@ -1043,13 +1168,14 @@ window.__ModuleLoader__.load({
                             key: modelId,
                             checked: selectedModels.has(modelId),
                             label: modelId,
-                            meta: offeredBy > 0 ? `${offeredBy}` : t('modelsUnavailable'),
+                            meta: offeredBy > 0 ? t('availableRelays').replace('{n}', String(offeredBy)) : t('modelsUnavailable'),
                             title: modelId,
                             onClick: () => toggleModel(modelId),
                           })
                         }),
                       ),
                 ),
+              ),
                 h('div', { style: styles.row },
                   h('button', {
                     type: 'button',
@@ -1061,10 +1187,13 @@ window.__ModuleLoader__.load({
         ),
 
         h(Card, {
+          id: 'rg-retry', icon: 'retry',
           title: t('retryTitle'),
           hint: t('retryHint'),
-          right: h(Note, { note, t }),
         },
+          h('div', { className: 'rg-banner' }, t('recoveryFlow')),
+          h('div', { className: 'rg-recovery' },
+          h('h4', null, t('retryPolicy')),
           h(SwitchRow, {
             label: t('retryEnabled'),
             checked: retryEnabled === true,
@@ -1078,7 +1207,7 @@ window.__ModuleLoader__.load({
                 max: 1800,
                 suffix: t('seconds'),
                 ariaLabel: t('minGap'),
-                onCommit: value => { void write([{ op: 'set', path: ['retryMinDelayMs'], value: value === undefined ? 50000 : msOf(value) }]) },
+                onCommit: value => write([{ op: 'set', path: ['retryMinDelayMs'], value: value === undefined ? 50000 : msOf(value) }], t('minGap')),
               }),
             ),
             h('label', { style: styles.label },
@@ -1088,7 +1217,7 @@ window.__ModuleLoader__.load({
                 max: 1800,
                 suffix: t('seconds'),
                 ariaLabel: t('maxGap'),
-                onCommit: value => { void write([{ op: 'set', path: ['retryMaxDelayMs'], value: value === undefined ? 80000 : msOf(value) }]) },
+                onCommit: value => write([{ op: 'set', path: ['retryMaxDelayMs'], value: value === undefined ? 80000 : msOf(value) }], t('maxGap')),
               }),
             ),
             h('label', { style: styles.label },
@@ -1097,7 +1226,7 @@ window.__ModuleLoader__.load({
                 value: retryAttempts,
                 max: 10000,
                 ariaLabel: t('maxRetries'),
-                onCommit: value => { void write([{ op: 'set', path: ['retryMaxAttempts'], value: value ?? 0 }]) },
+                onCommit: value => write([{ op: 'set', path: ['retryMaxAttempts'], value: value ?? 0 }], t('maxRetries')),
               }),
               h('span', { style: styles.hint }, t('zeroUnlimited')),
             ),
@@ -1109,7 +1238,10 @@ window.__ModuleLoader__.load({
             checked: retryAllCodes === true,
             onChange: value => { void write([{ op: 'set', path: ['retryAllCodes'], value }]) },
           }),
-          h('hr', { style: styles.divider }),
+          h('p', { style: styles.hint }, t('sharedDelay')),
+          ),
+          h('div', { className: 'rg-recovery' },
+          h('h4', null, t('continuePolicy')),
           h(SwitchRow, {
             label: t('continueEnabled'),
             checked: continueEnabled === true,
@@ -1121,18 +1253,20 @@ window.__ModuleLoader__.load({
               value: continueAttempts,
               max: 10000,
               ariaLabel: t('continueMax'),
-              onCommit: value => { void write([{ op: 'set', path: ['continueMaxAttempts'], value: value ?? 0 }]) },
+              onCommit: value => write([{ op: 'set', path: ['continueMaxAttempts'], value: value ?? 0 }], t('continueMax')),
             }),
             h('span', { style: styles.hint }, t('zeroUnlimited')),
           ),
+          ),
         ),
 
-        h(Card, { title: t('poolTitle'), hint: t('poolHint') },
+        h(Card, { icon: 'pool', title: t('poolTitle'), hint: t('poolHint') },
           h('div', { style: styles.chips },
             ['relay_guard_run', 'relay_guard_status', 'relay_guard_models', 'relay_guard_task'].map(name => (
               h('code', { key: name, style: styles.tool }, name)
             )),
           ),
+        ),
         ),
       )
     }
@@ -1142,8 +1276,7 @@ window.__ModuleLoader__.load({
       const { provider, config, ctx, t } = props
       const limitsText = useField(config, LIMITS_FIELD)
       const stepLimitsText = useField(config, 'stepLimitsJson')
-      const [note, setNote] = React.useState(undefined)
-      const write = useWriter(ctx, setNote)
+      const { write, pending, note } = useWriter(ctx, config)
       const providerId = provider?.provider
       if (typeof providerId !== 'string' || providerId === '') return null
       const limits = parseLimits(limitsText)
@@ -1152,15 +1285,16 @@ window.__ModuleLoader__.load({
         const next = { ...limits }
         if (value === undefined || value <= 0) delete next[providerId]
         else next[providerId] = value
-        await write([{ op: 'set', path: [LIMITS_FIELD], value: serializeLimits(next) }])
+        return write([{ op: 'set', path: [LIMITS_FIELD], value: serializeLimits(next) }], `${t('limit')} ${providerId}`)
       }
       const commitSteps = async (value) => {
         const next = { ...stepLimits }
         if (value === undefined || value <= 0) delete next[providerId]
         else next[providerId] = value
-        await write([{ op: 'set', path: ['stepLimitsJson'], value: serializeNumbers(next, 100000) }])
+        return write([{ op: 'set', path: ['stepLimitsJson'], value: serializeNumbers(next, 100000) }], `${t('stepLimit')} ${providerId}`)
       }
-      return h('div', { style: styles.injected },
+      return h('div', { className: 'rg-ui', style: styles.injected },
+        h('style', null, uiCSS),
         h('div', { style: styles.injectedHead },
           h('span', { style: styles.injectedTitle },
             h(ShieldIcon, { size: 14 }),
@@ -1168,7 +1302,7 @@ window.__ModuleLoader__.load({
           ),
           h(Note, { note, t }),
         ),
-        h('div', { style: styles.injectedGrid },
+        h('fieldset', { disabled: pending, 'aria-busy': pending, className: 'rg-config-fields', style: styles.injectedGrid },
           h('div', { style: styles.injectedField },
             h('span', { style: styles.fieldLabel }, t('limit')),
             h('div', { style: styles.inlineField },
@@ -1177,7 +1311,7 @@ window.__ModuleLoader__.load({
                 max: 64,
                 placeholder: t('unlimited'),
                 ariaLabel: `${t('limit')} ${providerId}`,
-                onCommit: value => { void commitLimit(value) },
+                onCommit: value => commitLimit(value),
               }),
               h('span', { style: styles.hint }, limits[providerId]
                 ? t('limitValue').replace('{n}', String(limits[providerId]))
@@ -1192,7 +1326,7 @@ window.__ModuleLoader__.load({
                 max: 100000,
                 placeholder: t('off'),
                 ariaLabel: `${t('stepLimit')} ${providerId}`,
-                onCommit: value => { void commitSteps(value) },
+                onCommit: value => commitSteps(value),
               }),
               h('span', { style: styles.hint }, stepLimits[providerId]
                 ? t('stepValue').replace('{n}', String(stepLimits[providerId]))
@@ -1252,7 +1386,7 @@ window.__ModuleLoader__.load({
       .rg-monitor-fill{stroke:currentColor;stroke-linecap:round}
       .rg-monitor-trigger[data-tone=error] .rg-monitor-fill{stroke:var(--dsw-alias-state-error-primary)}
       .rg-monitor-trigger[data-tone=busy] .rg-monitor-fill{stroke:var(--dsw-alias-brand-primary)}
-      .rg-monitor-panel{position:fixed;z-index:1100;box-sizing:border-box;width:min(288px,calc(100vw - 24px));padding:12px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-overlay);box-shadow:0 8px 28px var(--dsw-alias-bg-mask-drop,transparent);font-size:12px;line-height:20px;color:var(--dsw-alias-label-secondary);max-height:min(420px,calc(100dvh - 24px));overflow:auto;overscroll-behavior:contain;position-area:none;top:12px;bottom:calc(anchor(top) + 8px);left:anchor(left);right:12px;align-self:end;justify-self:start;height:fit-content;min-height:0;margin:0;position-try-fallbacks:--rg-monitor-fit}
+      .rg-monitor-panel{position:fixed;z-index:1100;box-sizing:border-box;bottom:40px;right:12px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-overlay);box-shadow:0 8px 28px var(--dsw-alias-bg-mask-drop);font-size:12px;color:var(--dsw-alias-label-secondary);max-height:min(560px,calc(100dvh - 24px));overflow:auto;overscroll-behavior:contain;height:fit-content;min-height:0;margin:0}
       .rg-monitor-panel:focus{outline:none}
       .rg-monitor-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;color:var(--dsw-alias-label-primary)}
       .rg-monitor-head strong{font-size:13px;font-weight:500}
@@ -1263,31 +1397,73 @@ window.__ModuleLoader__.load({
       .rg-monitor-panel dt,.rg-monitor-panel dd{margin:0;overflow-wrap:anywhere;min-width:0}
       .rg-monitor-panel dd{text-align:right;color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}
       .rg-monitor-panel .rg-warning{color:var(--dsw-alias-state-error-primary)}
-      @position-try --rg-monitor-fit{left:12px;right:12px;justify-self:end}
+      .rg-monitor-trigger[data-tone=error]{color:var(--dsw-alias-state-error-primary)}
+      .rg-monitor-trigger[data-tone=busy]{color:var(--dsw-alias-brand-primary)}
+      .rg-monitor-trigger[data-tone=due]{color:var(--dsw-alias-state-business-primary)}
+      .rg-monitor-panel{width:min(344px,calc(100vw - 24px));padding:16px;border-radius:14px;line-height:20px;scrollbar-gutter:stable}
+      .rg-monitor-head{margin-bottom:16px}.rg-monitor-head strong{font-weight:600}
+      .rg-monitor-close{display:grid;place-items:center;min-width:28px;min-height:28px}
+      .rg-monitor-reading{margin-bottom:6px}.rg-monitor-reading strong{font-size:28px;line-height:34px;font-weight:600}
+      .rg-monitor-bar{height:5px;margin:10px 0 12px;overflow:hidden;border-radius:999px;background:var(--dsw-alias-bg-layer-3)}
+      .rg-monitor-bar span{display:block;height:100%;border-radius:inherit;background:var(--dsw-alias-brand-primary);transition:width 160ms ease}
+      .rg-monitor-state{display:flex;gap:6px;align-items:center;margin-bottom:14px;color:var(--dsw-alias-label-primary)}
+      .rg-monitor-state:before{content:'';width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-state-success-primary);flex:none}
+      .rg-monitor-state[data-tone=error]:before{background:var(--dsw-alias-state-error-primary)}
+      .rg-monitor-state[data-tone=busy]:before,.rg-monitor-state[data-tone=due]:before{background:var(--dsw-alias-brand-primary)}
+      .rg-monitor-state[data-tone=idle]:before{background:var(--dsw-alias-state-idle-primary)}
+      .rg-monitor-panel h4{margin:16px 0 8px;color:var(--dsw-alias-label-primary);font-size:12px;font-weight:600}
+      .rg-monitor-panel dl{gap:8px 12px;padding-top:0;border:0}
+      .rg-monitor-details{margin-top:16px;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l1)}
+      .rg-monitor-details summary{cursor:pointer;color:var(--dsw-alias-label-primary);border-radius:4px}
+      .rg-monitor-details summary:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:3px}
+      .rg-monitor-message{padding:10px 12px;border-radius:8px;background:var(--dsw-alias-bg-layer-2);overflow-wrap:anywhere}
+      @media(pointer:coarse){.rg-monitor-close{min-width:44px;min-height:44px}.rg-monitor-details summary{min-height:44px;align-content:center}}
+      @media(prefers-reduced-motion:reduce){.rg-monitor-bar span{transition:none}}
     `
 
     function useMonitorWindow(sessionId) {
       const [open, setOpen] = React.useState(false)
       const triggerRef = React.useRef(null)
       const panelRef = React.useRef(null)
+      const [panelStyle, setPanelStyle] = React.useState({})
       const anchorName = `--rg-monitor-${React.useId().replace(/[^\w-]/g, '')}`
       const close = (restoreFocus = false) => {
         setOpen(false)
         if (restoreFocus) triggerRef.current?.focus()
       }
       React.useEffect(() => { setOpen(false) }, [sessionId])
-      React.useEffect(() => {
+      React.useLayoutEffect(() => {
         if (!open) return
         const doc = triggerRef.current?.ownerDocument
         if (!doc) return
+        const view = doc.defaultView
+        const position = () => {
+          const rect = triggerRef.current?.getBoundingClientRect()
+          if (!rect || !view) return
+          const width = Math.min(344, view.innerWidth - 24)
+          setPanelStyle({ left: Math.max(12, Math.min(rect.left, view.innerWidth - width - 12)), right: 'auto', top: 'auto',
+            bottom: Math.max(12, view.innerHeight - rect.top + 8), maxHeight: Math.min(560, Math.max(0, rect.top - 20)), width })
+        }
         const dismiss = event => {
           if (!triggerRef.current?.contains(event.target) && !panelRef.current?.contains(event.target)) close()
         }
+        const loseWindowFocus = () => close()
         doc.addEventListener('pointerdown', dismiss, true)
+        doc.addEventListener('focusin', dismiss, true)
+        view?.addEventListener('blur', loseWindowFocus)
+        position()
+        view?.addEventListener('resize', position)
+        doc.addEventListener('scroll', position, true)
         panelRef.current?.focus({ preventScroll: true })
-        return () => doc.removeEventListener('pointerdown', dismiss, true)
+        return () => {
+          doc.removeEventListener('pointerdown', dismiss, true)
+          doc.removeEventListener('focusin', dismiss, true)
+          view?.removeEventListener('blur', loseWindowFocus)
+          doc.removeEventListener('scroll', position, true)
+          view?.removeEventListener('resize', position)
+        }
       }, [open])
-      return { open, setOpen, triggerRef, panelRef, anchorName, close }
+      return { open, setOpen, triggerRef, panelRef, anchorName, panelStyle, close }
     }
 
     function CompactionMonitor(props) {
@@ -1319,14 +1495,16 @@ window.__ModuleLoader__.load({
       const attributed = data?.lastCompactionSeq !== null && data?.lastCompactionSeq === own.lastOwnCheckpoint
       const percent = enabled && data ? Math.min(100, Math.max(0, Math.round(since / limit * 100))) : null
       const reading = percent === null ? '—' : `${percent}%`
-      const tone = error || status?.lastError || (enabled && !status?.engineAvailable) ? 'error' : busy ? 'busy' : 'normal'
+      const tone = error || status?.lastError || (enabled && !status?.engineAvailable) ? 'error'
+        : busy ? 'busy' : !enabled ? 'idle' : since >= limit ? 'due' : 'normal'
       const accessible = `${t('monitor')} · ${label} · ${t('monitorProgress')} ${reading}`
       const circumference = 2 * Math.PI * 5.5
       return h('span', { className: 'rg-monitor', 'data-testid': 'relay-compaction-monitor' },
         h('style', null, monitorCSS),
         h('button', { type: 'button', ref: popup.triggerRef, className: 'rg-monitor-trigger',
-          style: { anchorName: popup.anchorName }, 'data-tone': tone,
+          'data-tone': tone,
           'aria-label': accessible, title: accessible, 'aria-haspopup': 'dialog', 'aria-expanded': popup.open,
+          'aria-controls': popup.open ? popup.anchorName.slice(2) : undefined,
           onClick: () => popup.setOpen(!popup.open) },
           h('span', null, t('monitor')),
           h('svg', { className: 'rg-monitor-ring', viewBox: '0 0 14 14', width: 14, height: 14, 'aria-hidden': true },
@@ -1335,30 +1513,43 @@ window.__ModuleLoader__.load({
               strokeDasharray: `${circumference * (percent ?? 0) / 100} ${circumference}` })),
           h('span', { className: 'rg-monitor-percent', 'aria-hidden': true }, reading)),
         popup.open ? h(Portal, { onKeyDown: event => { if (event.key === 'Escape') popup.close(true) } },
-          h('section', { ref: popup.panelRef, className: 'rg-monitor-panel', tabIndex: -1,
-            role: 'dialog', 'aria-label': t('monitor'), style: { positionAnchor: popup.anchorName } },
+          h('section', { ref: popup.panelRef, id: popup.anchorName.slice(2), className: 'rg-monitor-panel', tabIndex: -1,
+            role: 'dialog', 'aria-label': t('monitor'), style: popup.panelStyle,
+            onBlur: event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)
+              && !popup.triggerRef.current?.contains(event.relatedTarget)) popup.close() } },
           h('div', { className: 'rg-monitor-head' }, h('strong', null, t('monitor')),
             h('button', { type: 'button', className: 'rg-monitor-close', 'aria-label': t('monitorClose'),
               onClick: () => popup.close(true) }, '×')),
           h('div', { className: 'rg-monitor-reading' }, h('span', null, t('monitorProgress')), h('strong', null, reading)),
-          data ? h('dl', null,
+          h('div', { className: 'rg-monitor-bar', role: percent === null ? undefined : 'progressbar',
+            'aria-label': t('monitorProgress'), 'aria-valuemin': percent === null ? undefined : 0,
+            'aria-valuemax': percent === null ? undefined : 100, 'aria-valuenow': percent ?? undefined },
+            h('span', { style: { width: `${percent ?? 0}%` } })),
+          h('div', { className: 'rg-monitor-state', 'data-tone': tone, role: 'status' }, label),
+          data ? h(React.Fragment, null, h('dl', null,
           row('monitorState', label),
-          row('monitorTotal', data.completedSteps), row('monitorTurn', data.turnSteps),
-          row('monitorEnded', data.endedTurns),
           row('monitorInterval', enabled ? `${since} / ${limit}` : t('monitorOff')),
-          row('monitorNext', enabled ? since >= limit ? t('monitorWaiting') : text('monitorRemaining', limit - since) : t('monitorOff')),
+          row('monitorNext', enabled ? since >= limit ? t('monitorWaiting') : text('monitorRemaining', limit - since) : t('monitorOff'))),
+          h('h4', null, t('monitorStats')),
+          h('dl', null, row('monitorTotal', data.completedSteps), row('monitorTurn', data.turnSteps), row('monitorEnded', data.endedTurns)),
+          h('h4', null, t('monitorAttribution')),
+          h('dl', null, row('monitorAttempts', own.attempts ?? 0), row('monitorSuccess', own.succeeded ?? 0),
+          row('monitorOutcome', t(outcome[status.lastOutcome] ?? 'outcomeWaiting'))),
+          h('details', { className: 'rg-monitor-details' }, h('summary', null, t('monitorDetails')),
+          h('h4', null, t('monitorDiagnostics')),
+          h('dl', null,
           row('monitorBackend', status.engineAvailable ? t('monitorAvailable') : t('monitorMissing')),
           status.fallbackModel?.provider && status.fallbackModel?.model
             ? row('monitorFallback', `${status.fallbackModel.provider} / ${status.fallbackModel.model}`) : null,
           typeof status.lastCompactionUsedFallback === 'boolean'
             ? row('monitorUsedFallback', t(status.lastCompactionUsedFallback ? 'yes' : 'no')) : null,
-          row('monitorAttempts', own.attempts ?? 0), row('monitorSuccess', own.succeeded ?? 0),
           row('monitorCheckpoints', data.checkpoints), row('monitorCheckpoint', data.lastCompactionSeq ?? '—'),
           row('monitorSource', data.lastCompactionSeq === null ? '—' : t(attributed ? 'monitorOurs' : 'monitorUnknown')),
-          row('monitorOutcome', t(outcome[status.lastOutcome] ?? 'outcomeWaiting')),
           own.trackingSince ? row('monitorTracking', new Date(own.trackingSince).toLocaleString()) : null,
           status.lastError ? row('monitorError', status.lastError) : null,
-          own.storageError ? row('monitorStorage', '⚠') : null) : h('p', null, label))) : null)
+          own.storageError ? row('monitorStorage', '⚠') : null)),
+          status.lastError ? h('p', { className: 'rg-monitor-message rg-warning', role: 'alert' }, status.lastError) : null,
+          ) : h('p', { className: 'rg-monitor-message' }, label))) : null)
     }
 
     return {
