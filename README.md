@@ -109,7 +109,7 @@ npm pack
 
 虚拟 provider id、自定义错误码白名单和子智能体池默认路由等高级字段见下表；它们不都提供专用界面控件。`poolProvider`、`poolDefaultProvider`、`poolDefaultModel` 和 `aggregateProvider` 在插件加载时读取，修改后需要重新加载插件。
 
-在 **设置 → 模型** 页面，使用 `llm-pi-ai`、`pi-ai` 或 `llm-pi-ai-local` 适配器的供应商卡片还会显示并发和按步压缩快捷输入框。其他适配器请使用独立设置页。
+在 **设置 → 模型** 页面，使用 `llm-pi-ai`、`pi-ai` 或 `llm-pi-ai-local` 适配器的已配置供应商卡片还会显示并发和按步压缩快捷输入框；添加供应商草稿会提示先保存，不会写入额度覆盖。其他适配器请使用独立设置页。
 
 ## 配置默认值
 

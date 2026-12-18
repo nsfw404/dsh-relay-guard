@@ -109,7 +109,7 @@ The settings page follows the host's single-column section layout. Provider limi
 
 See the table below for advanced fields such as the virtual provider id, custom retry-code allowlist, and pool defaults; not all of them have dedicated UI controls. `poolProvider`, `poolDefaultProvider`, `poolDefaultModel`, and `aggregateProvider` are read when the plugin loads, so changes to them require a plugin reload.
 
-On the **Models** page, provider cards from the `llm-pi-ai`, `pi-ai`, and `llm-pi-ai-local` adapters also show shortcut fields for concurrency and step compaction. Other adapters use the dedicated settings page.
+On the **Models** page, configured provider cards from the `llm-pi-ai`, `pi-ai`, and `llm-pi-ai-local` adapters also show shortcut fields for concurrency and step compaction. An add-provider draft asks you to save the provider first and cannot write a limit override. Other adapters use the dedicated settings page.
 
 ## Configuration defaults
 

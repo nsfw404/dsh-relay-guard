@@ -143,6 +143,100 @@ const catalog = { status: 'ready', failures: [], groups: [
   { id: 'relay-b', name: 'Relay B', models: [{ id: 'shared' }] },
 ] }
 
+function renderProviderLimit({ configured, fields = {}, language = 'zh' }) {
+  let declaration
+  const components = new Map()
+  const dictionaries = new Map()
+  const numberFields = []
+  const fieldsets = []
+  const mutations = []
+  const hooks = { ...React,
+    createElement(type, props, ...children) {
+      if (type?.name === 'NumberField') numberFields.push(props)
+      if (type === 'fieldset') fieldsets.push(props)
+      return React.createElement(type, props, ...children)
+    },
+    useCallback: callback => callback,
+    useEffect() {},
+    useSyncExternalStore(_subscribe, snapshot) { return snapshot() },
+  }
+  vm.runInNewContext(source, { window: { __ModuleLoader__: { load(value) { declaration = value } } },
+    AbortController, AbortSignal, setTimeout, clearTimeout })
+  const plugin = declaration.factory(name => { assert.equal(name, 'react'); return hooks })
+  const config = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, { getSnapshot: () => value }]))
+  const ctx = {
+    effect: fn => fn(),
+    locale: { register(_namespace, value) { dictionaries.set(language, value[language]) },
+      bind: () => key => dictionaries.get(language)[key] },
+    slots: { inject(_key, fn) { fn() }, register(spec, component) { components.set(spec.key ?? spec.id, component) } },
+    remote: { settings: {
+      describe: async () => ({ namespaces: [{ ns: 'include:relay-guard', schema: { limitsJson: {} } }] }),
+      async mutate(...args) { mutations.push(JSON.parse(JSON.stringify(args))); return { ok: true } },
+    } },
+  }
+  plugin.apply(ctx, config)
+  const Component = components.get('pi-ai')
+  const markup = renderToStaticMarkup(React.createElement(Component, {
+    provider: { provider: 'relay-new' }, configured, config, ctx,
+    t: key => dictionaries.get(language)[key],
+  }))
+  return { markup, numberFields, fieldsets, mutations }
+}
+
+test('model-card limits stay inert on provider drafts and become editable once configured', async () => {
+  const draft = renderProviderLimit({ configured: false })
+  assert.equal(draft.fieldsets[0].disabled, true)
+  assert.match(draft.markup, /先保存此供应商，再设置中转站限额。/)
+  assert.match(draft.markup, />不限</)
+  assert.match(draft.markup, />关闭</)
+  assert.ok(!draft.markup.includes('placeholder='))
+  await draft.numberFields[0].onCommit(4)
+  await draft.numberFields[1].onCommit(20)
+  assert.deepEqual(draft.mutations, [])
+
+  const saved = renderProviderLimit({ configured: true })
+  assert.equal(saved.fieldsets[0].disabled, false)
+  await saved.numberFields[0].onCommit(4)
+  assert.equal(saved.mutations.length, 1)
+  assert.deepEqual(saved.mutations[0][1], [
+    { op: 'set', path: ['limitsJson'], value: '{"relay-new":4}' },
+  ])
+
+  const savedSteps = renderProviderLimit({ configured: true })
+  await savedSteps.numberFields[1].onCommit(20)
+  assert.deepEqual(savedSteps.mutations[0][1], [
+    { op: 'set', path: ['stepLimitsJson'], value: '{"relay-new":20}' },
+  ])
+})
+
+test('model-card numeric values do not repeat as placeholders or status captions', () => {
+  const { markup } = renderProviderLimit({ configured: true,
+    fields: { limitsJson: '{"relay-new":4}', stepLimitsJson: '{"relay-new":20}' } })
+  assert.ok(!markup.includes('placeholder='))
+  assert.ok(!markup.includes('上限 4'))
+  assert.ok(!markup.includes('每 20 步'))
+  assert.match(markup, /value="4"/)
+  assert.match(markup, /value="20"/)
+})
+
+test('settings numeric fields show empty-state guidance once and omit redundant value captions', () => {
+  const empty = renderSettings({ catalog })
+  const emptyConcurrency = empty.numberFields.find(field => field.ariaLabel === '并发上限 relay-a')
+  const emptySteps = empty.numberFields.find(field => field.ariaLabel === '每 N 步压缩 relay-a')
+  assert.equal(emptyConcurrency.placeholder, undefined)
+  assert.equal(emptySteps.placeholder, undefined)
+  assert.match(empty.markup, />不限</)
+  assert.match(empty.markup, />关闭</)
+
+  const configured = renderSettings({ catalog, fields: {
+    limitsJson: '{"relay-a":4}', stepLimitsJson: '{"relay-a":20}',
+  } })
+  assert.ok(!configured.markup.includes('上限 4'))
+  assert.ok(!configured.markup.includes('每 20 步'))
+  assert.ok(!configured.markup.includes('placeholder="不限"'))
+  assert.ok(!configured.markup.includes('placeholder="关闭"'))
+})
+
 test('fallback settings show provider-grouped model pairs without selecting or saving a default', () => {
   const { markup, selection, mutations } = renderSettings({ catalog })
   assert.match(markup, /备用压缩模型/)

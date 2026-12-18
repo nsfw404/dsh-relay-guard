@@ -25,14 +25,12 @@ window.__ModuleLoader__.load({
         + 'Settings live in this plugin’s own config and apply immediately — no restart needed.',
       limitsTitle: 'Provider limits',
       limitsHint:
-        'Concurrency cap and step-compaction interval per relay. Leave blank for unlimited / off. The concurrency cap '
+        'Concurrency cap and step-compaction interval per relay. The concurrency cap '
         + 'covers both model requests and subagent windows.',
       provider: 'Provider',
       limit: 'Concurrency',
-      limitValue: 'Max {n}',
       unlimited: 'Unlimited',
       stepLimit: 'Compact every N steps',
-      stepValue: 'Every {n} steps',
       off: 'Off',
       compactionEnabled: 'Enable step compaction',
       fallbackTitle: 'Fallback compaction model',
@@ -108,7 +106,8 @@ window.__ModuleLoader__.load({
       noSearchResults: 'No models match “{query}”.', clearSearch: 'Clear filter',
       selectionCount: '{selected} of {total} selected', availableRelays: '{n} relays',
       selectVisible: 'Select filtered', clearVisible: 'Clear filtered',
-      limitsNote: 'Blank or 0: unlimited concurrency / compaction off. Numbers save on blur or Enter.',
+      limitsNote: 'Numbers save on blur or Enter.',
+      draftLimitHint: 'Save this provider before setting relay limits.',
       compactionPaused: 'Step compaction is paused. Saved thresholds are kept.',
       retryPolicy: 'Request recovery', continuePolicy: 'Turn recovery',
       sharedDelay: 'This delay range applies to retries and automatic continuation.',
@@ -126,13 +125,11 @@ window.__ModuleLoader__.load({
         + '保存后立即生效，无需重启。',
       limitsTitle: '供应商限额',
       limitsHint:
-        '为每个中转站设置并发上限和按步压缩阈值。留空表示不限 / 关闭。并发上限同时约束模型请求数和子智能体窗口数。',
+        '为每个中转站设置并发上限和按步压缩阈值。并发上限同时约束模型请求数和子智能体窗口数。',
       provider: '供应商',
       limit: '并发上限',
-      limitValue: '上限 {n}',
       unlimited: '不限',
       stepLimit: '每 N 步压缩',
-      stepValue: '每 {n} 步',
       off: '关闭',
       compactionEnabled: '启用按步压缩',
       fallbackTitle: '备用压缩模型',
@@ -207,7 +204,8 @@ window.__ModuleLoader__.load({
       noSearchResults: '没有匹配“{query}”的模型。', clearSearch: '清除筛选',
       selectionCount: '已选 {selected} / {total}', availableRelays: '{n} 个中转站',
       selectVisible: '全选筛选结果', clearVisible: '清空筛选结果',
-      limitsNote: '留空或填 0：并发不限 / 按步压缩关闭。数字在失焦或按 Enter 后保存。',
+      limitsNote: '数字在失焦或按 Enter 后保存。',
+      draftLimitHint: '先保存此供应商，再设置中转站限额。',
       compactionPaused: '按步压缩已暂停，已配置的阈值会保留。',
       retryPolicy: '请求恢复', continuePolicy: '回合恢复',
       sharedDelay: '此等待区间同时用于接管重试和自动继续。',
@@ -669,7 +667,7 @@ window.__ModuleLoader__.load({
     }
 
     function NumberField(props) {
-      const { value, onCommit, max, placeholder, style, ariaLabel, suffix, disabled } = props
+      const { value, onCommit, max, style, ariaLabel, suffix, disabled } = props
       const [draft, setDraft] = React.useState(value === undefined ? '' : String(value))
       const cancelBlur = React.useRef(false)
       React.useEffect(() => { setDraft(value === undefined ? '' : String(value)) }, [value])
@@ -695,7 +693,6 @@ window.__ModuleLoader__.load({
           type: 'text',
           inputMode: 'numeric',
           value: draft,
-          placeholder: placeholder ?? '',
           'aria-label': ariaLabel,
           disabled: disabled === true,
           style: {
@@ -1033,13 +1030,10 @@ window.__ModuleLoader__.load({
                       h(NumberField, {
                         value: limits[id] ?? undefined,
                         max: 64,
-                        placeholder: t('unlimited'),
                         ariaLabel: `${t('limit')} ${id}`,
                         onCommit: value => writeLimits(id, value),
                       }),
-                      h('span', { style: styles.hint }, limits[id]
-                        ? t('limitValue').replace('{n}', String(limits[id]))
-                        : t('unlimited')),
+                      limits[id] ? null : h('span', { style: styles.hint }, t('unlimited')),
                     ),
                   ),
                   h('div', { style: styles.fieldCell },
@@ -1048,13 +1042,10 @@ window.__ModuleLoader__.load({
                       h(NumberField, {
                         value: stepLimits[id] ?? undefined,
                         max: 100000,
-                        placeholder: t('off'),
                         ariaLabel: `${t('stepLimit')} ${id}`,
                         onCommit: value => writeStepLimit(id, value),
                       }),
-                      h('span', { style: styles.hint }, stepLimits[id]
-                        ? t('stepValue').replace('{n}', String(stepLimits[id]))
-                        : t('off')),
+                      stepLimits[id] ? null : h('span', { style: styles.hint }, t('off')),
                     ),
                   ),
                 )),
@@ -1241,7 +1232,7 @@ window.__ModuleLoader__.load({
 
     /** Compact block injected under each relay provider card on Models. */
     function ProviderLimit(props) {
-      const { provider, config, ctx, t } = props
+      const { provider, configured, config, ctx, t } = props
       const limitsText = useField(config, LIMITS_FIELD)
       const stepLimitsText = useField(config, 'stepLimitsJson')
       const { write, pending, note } = useWriter(ctx, config)
@@ -1250,12 +1241,14 @@ window.__ModuleLoader__.load({
       const limits = parseLimits(limitsText)
       const stepLimits = parseNumbers(stepLimitsText, 100000)
       const commitLimit = async (value) => {
+        if (configured !== true) return false
         const next = { ...limits }
         if (value === undefined || value <= 0) delete next[providerId]
         else next[providerId] = value
         return write([{ op: 'set', path: [LIMITS_FIELD], value: serializeLimits(next) }], `${t('limit')} ${providerId}`)
       }
       const commitSteps = async (value) => {
+        if (configured !== true) return false
         const next = { ...stepLimits }
         if (value === undefined || value <= 0) delete next[providerId]
         else next[providerId] = value
@@ -1270,20 +1263,17 @@ window.__ModuleLoader__.load({
           ),
           h(Note, { note, t }),
         ),
-        h('fieldset', { disabled: pending, 'aria-busy': pending, className: 'rg-config-fields', style: styles.injectedGrid },
+        h('fieldset', { disabled: pending || configured !== true, 'aria-busy': pending, className: 'rg-config-fields', style: styles.injectedGrid },
           h('div', { style: styles.injectedField },
             h('span', { style: styles.fieldLabel }, t('limit')),
             h('div', { style: styles.inlineField },
               h(NumberField, {
                 value: limits[providerId] ?? undefined,
                 max: 64,
-                placeholder: t('unlimited'),
                 ariaLabel: `${t('limit')} ${providerId}`,
                 onCommit: value => commitLimit(value),
               }),
-              h('span', { style: styles.hint }, limits[providerId]
-                ? t('limitValue').replace('{n}', String(limits[providerId]))
-                : t('unlimited')),
+              limits[providerId] ? null : h('span', { style: styles.hint }, t('unlimited')),
             ),
           ),
           h('div', { style: styles.injectedField },
@@ -1292,16 +1282,14 @@ window.__ModuleLoader__.load({
               h(NumberField, {
                 value: stepLimits[providerId] ?? undefined,
                 max: 100000,
-                placeholder: t('off'),
                 ariaLabel: `${t('stepLimit')} ${providerId}`,
                 onCommit: value => commitSteps(value),
               }),
-              h('span', { style: styles.hint }, stepLimits[providerId]
-                ? t('stepValue').replace('{n}', String(stepLimits[providerId]))
-                : t('off')),
+              stepLimits[providerId] ? null : h('span', { style: styles.hint }, t('off')),
             ),
           ),
         ),
+        configured === true ? null : h('p', { style: styles.hint, role: 'status' }, t('draftLimitHint')),
       )
     }
 
